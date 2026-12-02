@@ -195,13 +195,15 @@ def test_model_facts_match_hex_picker():
     assert model_facts({"id": "custom-1"}) == {"description": "", "wait": None, "wait_seconds": None}
 
 
-def test_recommendations_follow_hex_routing():
+def test_recommendations_put_parakeet_first():
     from hexdeck.catalog import all_recommendations, recommendations
-    assert recommendations("auto") == [["whisper_large_v3_turbo", "recommended"], ["qwen3_asr06_b", "fastest"]]
+    parakeet = [["parakeet_v3", "recommended"], ["orukeet", "most_accurate"]]
+    assert recommendations("auto") == parakeet + [["whisper_large_v3_turbo", "most_languages"]]
     assert recommendations("en")[0] == ["parakeet_unified_en", "recommended"]
-    assert recommendations("ru")[0] == ["gigaam_v3", "recommended"]
-    assert recommendations("de")[0] == ["parakeet_v3", "recommended"]  # Parakeet v3's languages
+    # Parakeet v3's languages, even where Hex picks a specialised model.
+    for code in ("ru", "de", "el", "sv", "mt"):
+        assert recommendations(code) == parakeet + [["whisper_large_v3_turbo", "vocabulary"]], code
     assert recommendations("th")[0] == ["qwen3_asr06_b", "recommended"]  # Qwen's languages
     assert recommendations("bn") == [["whisper_large_v3_turbo", "recommended"]]
-    assert recommendations("sv") == [["whisper_large_v3_turbo", "recommended"], ["parakeet_v3", "fastest"]]
+    assert recommendations("ja")[0] == ["whisper_large_v3_turbo", "recommended"]  # Hex's routing
     assert len(all_recommendations()) == 43

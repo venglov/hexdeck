@@ -2,7 +2,7 @@
 
 ``hex model list --json`` names each model with its languages, size and
 whether it streams, but not the line Hex's picker shows on its card, how
-long it makes you wait, or which models Hex recommends for a language.
+long it makes you wait, or which models to recommend for a language.
 This module mirrors them from Hex's source so a model can be judged before
 it is downloaded:
 
@@ -11,8 +11,12 @@ it is downloaded:
 * ``REALTIME``: each model's speed, times real time
   (``ModelDefinition::realtime`` in ``src/transcription/models.rs``), which
   the picker turns into the wait after 30 seconds of talking;
-* ``recommendations``: Hex's picks per language with their badges
-  (``choices_for_runtime`` in ``models.rs``).
+* ``recommendations``: the picks per language with their badges. They
+  start from Hex's (``choices_for_runtime`` in ``models.rs``) but put
+  Parakeet first wherever it understands the language: Parakeet v3 and its
+  fine-tune Orukeet make fewer mistakes than Whisper, Qwen or the
+  single-language models Hex picks for Russian, Greek or the Nordic
+  languages.
 
 Update the tables when Hex adds or retunes a model. A model they don't
 know (an import, a newer Hex) shows only what ``hex model list`` says.
@@ -76,11 +80,13 @@ RECOMMENDED = "recommended"
 FASTEST = "fastest"
 MOST_ACCURATE = "most_accurate"
 VOCABULARY = "vocabulary"
+MOST_LANGUAGES = "most_languages"
 ROLE_LABELS = {
     RECOMMENDED: "Recommended",
     FASTEST: "Fastest",
     MOST_ACCURATE: "Fewest wrong words",
     VOCABULARY: "Reads your vocabulary",
+    MOST_LANGUAGES: "Most languages",
 }
 
 # Hex's PARAKEET_V3_LANGUAGES and QWEN_LANGUAGES (artifacts.rs), for the
@@ -92,37 +98,39 @@ QWEN_LANGUAGES = (
     "zh en yue ar de fr es pt id it ko ru th vi ja tr hi ms nl sv da fi pl cs fil fa el ro hu mk"
 ).split()
 
+# Parakeet v3 (it hears which of its 25 languages you speak) and Orukeet,
+# its fine-tune with fewer wrong words in most of them: the default pick for
+# any language they know, and for Auto.
+PARAKEET_PICKS = (("parakeet_v3", RECOMMENDED), ("orukeet", MOST_ACCURATE))
+
 _ROUTING = {
-    AUTO: (("whisper_large_v3_turbo", RECOMMENDED), ("qwen3_asr06_b", FASTEST)),
+    AUTO: PARAKEET_PICKS + (("whisper_large_v3_turbo", MOST_LANGUAGES),),
     "en": (("parakeet_unified_en", RECOMMENDED), ("cohere_transcribe", MOST_ACCURATE),
            ("whisper_large_v3_turbo", VOCABULARY)),
+    # Hex's picks where Parakeet doesn't understand the language.
     "zh": (("qwen3_asr06_b", RECOMMENDED), ("sense_voice_small", FASTEST),
            ("whisper_large_v3_turbo", VOCABULARY)),
     "yue": (("qwen3_asr06_b", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY)),
     "ko": (("qwen3_asr06_b", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY)),
     "ja": (("whisper_large_v3_turbo", RECOMMENDED), ("sense_voice_small", FASTEST)),
-    "el": (("cohere_transcribe", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY)),
-    "mt": (("parakeet_v3", RECOMMENDED),),
     "ar": (("whisper_large_v3_turbo", RECOMMENDED), ("cohere_transcribe", MOST_ACCURATE)),
     "he": (("ivrit_whisper_large_v3_turbo", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY)),
-    "ru": (("gigaam_v3", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY)),
     "no": (("nb_whisper_medium", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY)),
     "vi": (("qwen3_asr06_b", RECOMMENDED), ("cohere_transcribe", MOST_ACCURATE),
            ("whisper_large_v3_turbo", VOCABULARY)),
 }
-for _code in ("fi", "sv", "da"):
-    _ROUTING[_code] = (("whisper_large_v3_turbo", RECOMMENDED), ("parakeet_v3", FASTEST))
 for _code in ("tr", "ms", "fil", "fa", "mk"):
     _ROUTING[_code] = (("whisper_large_v3_turbo", RECOMMENDED),)
 
 
 def recommendations(language: str) -> list:
-    """Hex's picks for ``language`` as ``[model id, badge]`` pairs, best
-    first (``choices_for_runtime``)."""
+    """The picks for ``language`` as ``[model id, badge]`` pairs, best
+    first: Parakeet where it understands the language, Hex's
+    (``choices_for_runtime``) elsewhere."""
     picks = _ROUTING.get(language)
     if picks is None:
         if language in PARAKEET_V3_LANGUAGES:
-            picks = (("parakeet_v3", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY))
+            picks = PARAKEET_PICKS + (("whisper_large_v3_turbo", VOCABULARY),)
         elif language in QWEN_LANGUAGES:
             picks = (("qwen3_asr06_b", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY))
         else:
@@ -131,7 +139,7 @@ def recommendations(language: str) -> list:
 
 
 def all_recommendations() -> dict:
-    """Hex's picks for Auto and every language its Settings list."""
+    """The picks for Auto and every language Hex's Settings list."""
     return {code: recommendations(code) for code in (AUTO,) + LISTED_CODES}
 
 

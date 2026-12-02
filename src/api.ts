@@ -84,8 +84,8 @@ export type HexModel = {
   vocabulary?: string;
 };
 
-/** Hex's picks per language, best first, with the picker's badge. */
-export type Role = "recommended" | "fastest" | "most_accurate" | "vocabulary";
+/** The picks per language (catalog.py), best first, with their badge. */
+export type Role = "recommended" | "fastest" | "most_accurate" | "vocabulary" | "most_languages";
 
 export type ModelList = Answer & {
   models: HexModel[];
@@ -102,6 +102,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   fastest: "Fastest",
   most_accurate: "Fewest wrong words",
   vocabulary: "Reads your vocabulary",
+  most_languages: "Most languages",
 };
 
 export type Capture = { phase: "release" | "listening" | "holding" | "captured" | "cancelled"; buttons: string[]; error: string };

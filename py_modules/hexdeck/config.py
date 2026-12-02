@@ -34,7 +34,7 @@ DEFAULTS: dict[str, Any] = {
     "press_enter": False,
     # The language the player speaks ("auto": whichever, detect it), which
     # orders the model list and goes to a model that takes a language.
-    # Empty until chosen: the panel then follows Hex's saved language.
+    # Empty until chosen, which the panel treats as "auto".
     "speak_language": "",
     # Hold shorter than this and the recording is discarded (Hold mode).
     "min_hold_ms": 300,
