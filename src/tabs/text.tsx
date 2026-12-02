@@ -1,8 +1,8 @@
 import { ButtonItem, DialogButton, DropdownItem, Field, Focusable, TextField, ToggleField } from "@decky/ui";
 import { useCallback, useEffect, useState } from "react";
 
-import { addVocabulary, getVocabulary, pasteLast, removeVocabulary } from "../api";
-import { toast, truncate } from "../common";
+import { addVocabulary, getVocabulary, removeVocabulary } from "../api";
+import { pasteAgain, report, truncate } from "../common";
 import { Loaded } from "../state";
 
 /** Names and terms Hex should recognize: character names, places, game jargon. */
@@ -29,8 +29,7 @@ function Vocabulary({ data }: { data: Loaded }) {
   };
 
   const remove = async (term: string) => {
-    const answer = await removeVocabulary(term);
-    if (!answer.ok) toast(answer.error ?? `Couldn't remove ${term}`);
+    await report(() => removeVocabulary(term), "", `Couldn't remove ${term}`);
     load();
   };
 
@@ -65,11 +64,6 @@ export function TextTab({ data }: { data: Loaded }) {
   const { state, update } = data;
   const { config } = state;
 
-  const again = async () => {
-    const answer = await pasteLast();
-    if (!answer.ok) toast(answer.error ?? "Couldn't insert the text again");
-  };
-
   return (
     <>
       <DropdownItem
@@ -95,7 +89,7 @@ export function TextTab({ data }: { data: Loaded }) {
           label="Last dictation"
           description={state.last_text ? `“${truncate(state.last_text, 200)}”` : "Inserts the last text again if it missed the field"}
           disabled={config.output === "type" && !state.last_text}
-          onClick={again}
+          onClick={pasteAgain}
         >
           {config.output === "type" ? "Type again" : "Paste again"}
         </ButtonItem>

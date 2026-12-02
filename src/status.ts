@@ -1,4 +1,4 @@
-import { HexModel, State, megabytes, parseSize, percent } from "./api";
+import { HexModel, State, installProgress, modelProgress } from "./api";
 import { isPreparing } from "./state";
 
 export type Tone = "ok" | "recording" | "busy" | "off" | "warn" | "setup";
@@ -15,7 +15,7 @@ export type Status = {
   /** A bar: a percentage, or null when the total isn't known. */
   progress?: number | null;
   action?: StatusAction;
-  /** Setup step 1 to 3 (install Hex, pick a model, try it) while setting up. */
+  /** The setup step to do next (1: install Hex, 2: pick a model) while setting up. */
   step?: 1 | 2;
 };
 
@@ -31,11 +31,7 @@ const needsModel = (state: State) => {
 export function describe(state: State, models: HexModel[]): Status {
   const { hex, session, install, phase, config } = state;
   if (install.state === "running") {
-    return {
-      tone: "busy", title: install.stage || "Installing Hex", step: 1,
-      progress: install.total ? percent(install.received, install.total) : null,
-      detail: install.total ? `${megabytes(install.received)} of ${megabytes(install.total)}` : undefined,
-    };
+    return { tone: "busy", title: install.stage || "Installing Hex", step: 1, ...installProgress(install) };
   }
   if (!hex.installed) {
     return {
@@ -61,12 +57,9 @@ export function describe(state: State, models: HexModel[]): Status {
   const preparing = hex.model.preparing;
   if (preparing) {
     const model = models.find((candidate) => isPreparing(candidate, preparing));
-    const total = model ? parseSize(model.size) : null;
-    const received = hex.model.downloaded_bytes ?? 0;
     return {
       tone: "busy", title: `Downloading ${model?.name ?? preparing}`,
-      progress: total ? percent(received, total) : null,
-      detail: total ? `${megabytes(received)} of ${model?.size} · ${percent(received, total).toFixed(0)}%` : megabytes(received),
+      ...modelProgress(model, hex.model.downloaded_bytes),
     };
   }
   if (hex.model.error) return { tone: "warn", title: "Model problem", detail: hex.model.error, action: "models" };

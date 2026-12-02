@@ -19,7 +19,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-from .hexcli import EXIT_OK, HexCli
+from .hexcli import HexCli
 from .session import Account, process_identity
 
 logger = logging.getLogger("hexdeck.service")
@@ -69,12 +69,12 @@ class HexService:
     def owned_running(self) -> bool:
         return self.process is not None and self.process.poll() is None
 
-    @property
-    def display(self) -> Optional[str]:
-        return self.cli.display if self.cli else None
-
     def answers(self) -> bool:
-        return self.cli is not None and self.cli.status().code == EXIT_OK
+        return self.cli is not None and self.cli.status().ok
+
+    def targets(self, cli: HexCli) -> bool:
+        """Whether this is the same Hex on the same display as ``cli``."""
+        return self.cli is not None and (self.cli.display, self.cli.binary) == (cli.display, cli.binary)
 
     # -- Lifecycle -----------------------------------------------------------
 
@@ -82,13 +82,12 @@ class HexService:
         """Make sure a Hex answers on ``cli``'s display; start one if needed."""
         with self.lock:
             self.wanted = True
-            if self.owned_running and self.cli and self.cli.display == cli.display \
-                    and self.cli.binary == cli.binary:
-                return True
             if self.owned_running:
+                if self.targets(cli):
+                    return True
                 self._stop_owned()
             self.cli = cli
-            if cli.status().code == EXIT_OK:
+            if self.answers():
                 # Someone else's Hex (or one we started before a reload).
                 self.external = True
                 self.error = ""
@@ -123,7 +122,7 @@ class HexService:
         while time.monotonic() < deadline:
             if self.process.poll() is not None:
                 # Lost the one-Hex-per-user race: another Hex answers.
-                if self.cli.status().code == EXIT_OK:
+                if self.answers():
                     self.process = None
                     self.external = True
                     self.error = ""
@@ -132,7 +131,7 @@ class HexService:
                 logger.error(self.error)
                 self.process = None
                 return False
-            if self.cli.status().code == EXIT_OK:
+            if self.answers():
                 self.error = ""
                 logger.info("Hex service is ready on %s (pid %s)", self.cli.display, self.process.pid)
                 return True
@@ -141,21 +140,26 @@ class HexService:
         logger.error(self.error)
         return False
 
-    def supervise(self) -> None:
-        """Called periodically: restart our Hex if it died."""
+    def supervise(self) -> bool:
+        """Called periodically: start our Hex if it died, or if the Hex we
+        borrowed went away. Returns whether it tried to start one."""
         with self.lock:
-            if not self.wanted or self.cli is None or self.external:
-                return
+            if not self.wanted or self.cli is None:
+                return False
+            if self.external:
+                if self.answers():
+                    return False
+                self.external = False
             if self.owned_running:
-                return
+                return False
             if self.process is not None:
-                code = self.process.returncode
-                logger.warning("Hex service exited with code %s", code)
+                logger.warning("Hex service exited with code %s", self.process.returncode)
                 self.process = None
             if not self.budget.allow():
                 self.error = f"Hex keeps exiting; stopped restarting it. See {self.log_path}"
-                return
+                return False
             self._spawn()
+            return True
 
     def stop(self) -> None:
         with self.lock:
@@ -167,7 +171,7 @@ class HexService:
     def _stop_owned(self) -> None:
         assert self.process is not None
         if self.cli is not None:
-            self.cli.quit(force=True)
+            self.cli.quit()
         try:
             self.process.wait(timeout=10)
         except subprocess.TimeoutExpired:
@@ -182,9 +186,9 @@ class HexService:
         """Quit an external Hex and start one under HexDeck on ``cli``'s display."""
         with self.lock:
             if self.external and self.cli is not None:
-                self.cli.quit(force=True)
+                self.cli.quit()
                 deadline = time.monotonic() + 10
-                while time.monotonic() < deadline and self.cli.status().code == EXIT_OK:
+                while time.monotonic() < deadline and self.answers():
                     time.sleep(0.5)
             self.external = False
             self.budget.reset()

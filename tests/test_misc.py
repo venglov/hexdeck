@@ -168,7 +168,7 @@ def test_language_info_for_an_unknown_model():
 
 
 def test_whisper_offers_the_languages_hex_lists_in_hex_order():
-    from hexdeck.languages import LISTED_CODES, language_info, language_name
+    from hexdeck.languages import LANGUAGE_NAMES, LISTED_CODES, language_info
     whisper = language_info({"id": "whisper_large_v3_turbo", "languages": ["*"]})
     assert whisper["supported_languages"] == list(LISTED_CODES) and len(LISTED_CODES) == 42
     assert whisper["language_choices"] == ["auto"] + list(LISTED_CODES)
@@ -178,9 +178,8 @@ def test_whisper_offers_the_languages_hex_lists_in_hex_order():
     assert parakeet["supported_languages"] == ["en", "de", "ru"]
     # An import's unlisted language comes after the listed ones.
     assert language_info({"id": "custom-3", "languages": ["nn", "en"]})["supported_languages"] == ["en", "nn"]
-    assert language_name("zh") == "Mandarin Chinese"
-    assert language_name("nn") == "Norwegian Nynorsk"
-    assert language_name("xx") == "xx"
+    assert LANGUAGE_NAMES["zh"] == "Mandarin Chinese"
+    assert LANGUAGE_NAMES["nn"] == "Norwegian Nynorsk"
 
 
 def test_model_facts_match_hex_picker():

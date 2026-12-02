@@ -1,5 +1,5 @@
 import { ConfirmModal, DialogButton, DropdownItem, Field, Focusable, ModalRoot, showModal } from "@decky/ui";
-import { ReactNode, useState } from "react";
+import { useState } from "react";
 import { BsCheckLg, BsDownload, BsInfoCircle } from "react-icons/bs";
 
 import {
@@ -8,14 +8,13 @@ import {
   Role,
   bytesLabel,
   cancelModelDownload,
+  languageCount,
   languageName,
-  megabytes,
+  modelProgress,
   parseSize,
-  percent,
   removeModel,
-  supportedLanguages,
 } from "../api";
-import { Bar, COLORS, toast } from "../common";
+import { Bar, COLORS, report, toast } from "../common";
 import { Loaded, isPreparing, languageFor, understands } from "../state";
 
 const isFound = (model: HexModel) => (model.source ?? "").startsWith("found");
@@ -31,19 +30,52 @@ function languageNote(model: HexModel): string {
   }
 }
 
-const languageCount = (model: HexModel) => {
-  const languages = supportedLanguages(model);
-  return languages.length === 1 ? languageName(languages[0]) : `${languages.length} languages`;
-};
+/** In use / Use / Download / progress: the state at a model's right edge. `received`: bytes so far while it downloads. */
+function StateLabel({ model, received }: { model: HexModel; received?: number }) {
+  if (received !== undefined) {
+    const { progress, detail } = modelProgress(model, received);
+    return (
+      <div>
+        <div style={{ fontSize: "12px", color: COLORS.accent }}>{detail} · A cancels</div>
+        <Bar progress={progress} />
+      </div>
+    );
+  }
+  if (model.selected) return <span style={{ color: COLORS.ok, fontWeight: 600 }}><BsCheckLg /> In use</span>;
+  if (model.installed) return <span style={{ fontWeight: 600 }}>Use</span>;
+  return <span style={{ color: COLORS.accent, fontWeight: 600 }}><BsDownload /> {model.size}</span>;
+}
+
+/** Mouse and touch's way to the details; a controller uses Y. */
+function InfoButton({ model, onClick }: { model: HexModel; onClick: () => void }) {
+  return (
+    <span
+      role="button" aria-label={`Details of ${model.name}`}
+      style={{ padding: "4px", color: COLORS.muted, display: "inline-flex" }}
+      onClick={(event) => { event.stopPropagation(); onClick(); }}
+    >
+      <BsInfoCircle />
+    </span>
+  );
+}
+
+function Heading({ text }: { text: string }) {
+  return (
+    <div style={{ color: COLORS.muted, fontSize: "12px", textTransform: "uppercase", letterSpacing: ".05em", margin: "18px 0 6px" }}>{text}</div>
+  );
+}
+
+/** What A does on a model. */
+type Action = { label: string; run: () => void };
 
 /** Everything about one model, with the actions the list has on buttons. */
 function ModelDetails({ model, speak, primary, onDelete, closeModal }: {
   model: HexModel; speak: string;
-  primary?: { label: string; run: () => void };
+  primary?: Action;
   onDelete?: () => void;
   closeModal?: () => void;
 }) {
-  const languages = supportedLanguages(model);
+  const languages = model.supported_languages;
   const note = languageNote(model);
   const then = (run: () => void) => () => { closeModal?.(); run(); };
   return (
@@ -99,16 +131,19 @@ export function ModelsTab({ data }: { data: Loaded }) {
       : "Install Hex from the HexDeck panel first."} />;
   }
 
-  const picks = (guide[speak] ?? []).filter(([id]) => models.some((model) => model.id === id));
-  const roles = new Map<string, Role>(picks);
-  const byId = (id: string) => models.find((model) => model.id === id)!;
+  const picks = (guide[speak] ?? []).flatMap(([id, role]) => {
+    const model = models.find((candidate) => candidate.id === id);
+    return model ? [{ model, role }] : [];
+  });
+  const downloading = (model: HexModel) => isPreparing(model, preparing);
   const order = (a: HexModel, b: HexModel) =>
     Number(b.selected) - Number(a.selected) || Number(b.installed) - Number(a.installed)
     || (a.wait_seconds ?? 99) - (b.wait_seconds ?? 99);
-  const rest = models.filter((model) => !roles.has(model.id));
+  const rest = models.filter((model) => !picks.some((pick) => pick.model === model));
   const also = rest.filter((model) => understands(model, speak)).sort(order);
-  const kept = rest.filter((model) => !understands(model, speak) && (model.installed || model.selected || isPreparing(model, preparing))).sort(order);
-  const others = rest.filter((model) => !also.includes(model) && !kept.includes(model));
+  const foreign = rest.filter((model) => !understands(model, speak));
+  const kept = foreign.filter((model) => model.installed || model.selected || downloading(model)).sort(order);
+  const others = foreign.filter((model) => !kept.includes(model));
 
   const installed = models.filter((model) => model.installed);
   const used = installed.reduce((sum, model) => sum + (parseSize(model.size) ?? 0), 0);
@@ -126,99 +161,72 @@ export function ModelsTab({ data }: { data: Loaded }) {
       strOKButtonText="Delete"
       bDestructiveWarning
       onOK={async () => {
-        const answer = await removeModel(model.id);
-        toast(answer.ok ? `${model.name} deleted, ${model.size} freed` : answer.error ?? "Couldn't delete the model");
+        await report(() => removeModel(model.id), `${model.name} deleted, ${model.size} freed`, "Couldn't delete the model");
         reloadModels();
       }}
     />,
   );
 
-  const deletable = (model: HexModel) => model.installed && !model.selected && !isFound(model) && !preparing;
-
-  /** What A does on a model, and what its right-hand side shows. */
-  const primary = (model: HexModel): { label: string; run: () => void } | undefined => {
-    if (isPreparing(model, preparing)) {
+  const primary = (model: HexModel): Action | undefined => {
+    if (downloading(model)) {
       return { label: "Cancel download", run: async () => { await cancelModelDownload(); reloadModels(); } };
     }
     if (model.selected) return undefined;
     if (preparing) return { label: "Wait for the download", run: () => toast("One download at a time. Cancel the one running to start another.") };
-    return model.installed
-      ? { label: `Use ${model.name}`, run: () => choose(model) }
-      : { label: `Download ${model.size}`, run: () => choose(model) };
+    return { label: model.installed ? `Use ${model.name}` : `Download ${model.size}`, run: () => choose(model) };
   };
 
+  /** Deletes the model, where that is possible now. */
+  const deletion = (model: HexModel) =>
+    model.installed && !model.selected && !isFound(model) && !preparing ? () => remove(model) : undefined;
+
   const details = (model: HexModel) => showModal(
-    <ModelDetails model={model} speak={speak} primary={primary(model)} onDelete={deletable(model) ? () => remove(model) : undefined} />,
+    <ModelDetails model={model} speak={speak} primary={primary(model)} onDelete={deletion(model)} />,
   );
 
+  /** A, X and Y on a model's card or row, with their footer labels. */
   const actions = (model: HexModel) => {
-    const action = primary(model);
+    const action = primary(model) ?? { label: "Details", run: () => details(model) };
     const language = languageFor(model, speak);
+    const inLanguage = language && language !== "auto" && !downloading(model) && !model.selected ? ` in ${languageName(language)}` : "";
+    const onDelete = deletion(model);
     return {
-      onActivate: action ? action.run : () => details(model),
-      onClick: action ? action.run : () => details(model),
-      onOKActionDescription: action ? action.label + (language && language !== "auto" && !isPreparing(model, preparing) ? ` in ${languageName(language)}` : "") : "Details",
-      onSecondaryButton: deletable(model) ? () => remove(model) : undefined,
-      onSecondaryActionDescription: deletable(model) ? "Delete" : undefined,
+      onActivate: action.run,
+      onClick: action.run,
+      onOKActionDescription: action.label + inLanguage,
+      onSecondaryButton: onDelete,
+      onSecondaryActionDescription: onDelete && "Delete",
       onOptionsButton: () => details(model),
       onOptionsActionDescription: "Details",
     };
   };
 
-  /** In use / Use / Download / progress: the state at the row's right edge. */
-  const stateLabel = (model: HexModel): ReactNode => {
-    if (isPreparing(model, preparing)) {
-      const total = parseSize(model.size);
-      const received = state.hex.model.downloaded_bytes ?? 0;
-      return (
-        <div>
-          <div style={{ fontSize: "12px", color: COLORS.accent }}>
-            {total ? `${megabytes(received)} of ${model.size} · ${percent(received, total).toFixed(0)}%` : megabytes(received)} · A cancels
-          </div>
-          <Bar progress={total ? percent(received, total) : undefined} />
-        </div>
-      );
-    }
-    if (model.selected) return <span style={{ color: COLORS.ok, fontWeight: 600 }}><BsCheckLg /> In use</span>;
-    if (model.installed) return <span style={{ fontWeight: 600 }}>Use</span>;
-    return <span style={{ color: COLORS.accent, fontWeight: 600 }}><BsDownload /> {model.size}</span>;
-  };
-
-  const info = (model: HexModel) => (
-    <span
-      role="button" aria-label={`Details of ${model.name}`}
-      style={{ padding: "4px", color: COLORS.muted, display: "inline-flex" }}
-      onClick={(event) => { event.stopPropagation(); details(model); }}
-    >
-      <BsInfoCircle />
-    </span>
+  const stateLabel = (model: HexModel) => (
+    <StateLabel model={model} received={downloading(model) ? state.hex.model.downloaded_bytes ?? 0 : undefined} />
   );
 
-  const card = ([id, role]: [string, Role], index: number) => {
-    const model = byId(id);
-    return (
-      <Focusable
-        key={id}
-        className="hexdeck-item hexdeck-card"
-        style={{
-          padding: "12px 14px", display: "flex", flexDirection: "column", gap: "6px", minWidth: 0,
-          border: `2px solid ${index === 0 ? COLORS.accent : "transparent"}`,
-        }}
-        {...actions(model)}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span className="hexdeck-chip">{ROLE_LABELS[role]}</span>
-          {info(model)}
-        </div>
-        <div style={{ fontWeight: 600, fontSize: "15px" }}>{model.name}</div>
-        <div style={{ color: COLORS.muted, fontSize: "12px", flex: 1 }}>{model.description}</div>
-        <div style={{ color: COLORS.muted, fontSize: "12px" }}>
-          {[model.wait, languageCount(model), model.installed ? model.size : null].filter(Boolean).join(" · ")}
-        </div>
-        <div style={{ fontSize: "13px" }}>{stateLabel(model)}</div>
-      </Focusable>
-    );
-  };
+  const card = ({ model, role }: { model: HexModel; role: Role }, index: number) => (
+    <Focusable
+      key={model.id}
+      className="hexdeck-item hexdeck-card"
+      style={{
+        padding: "12px 14px", display: "flex", flexDirection: "column", gap: "6px", minWidth: 0,
+        border: `2px solid ${index === 0 ? COLORS.accent : "transparent"}`,
+      }}
+      {...actions(model)}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <span className="hexdeck-chip">{ROLE_LABELS[role]}</span>
+        <InfoButton model={model} onClick={() => details(model)} />
+      </div>
+      <div style={{ fontWeight: 600, fontSize: "15px" }}>{model.name}</div>
+      <div style={{ color: COLORS.muted, fontSize: "12px", flex: 1 }}>{model.description}</div>
+      <div style={{ color: COLORS.muted, fontSize: "12px" }}>
+        {[model.wait, languageCount(model), model.installed ? model.size : null].filter(Boolean).join(" · ")}
+      </div>
+      <div style={{ fontSize: "13px" }}>{stateLabel(model)}</div>
+    </Focusable>
+  );
 
   const row = (model: HexModel) => (
     <Focusable
@@ -237,12 +245,8 @@ export function ModelsTab({ data }: { data: Loaded }) {
       <span style={{ color: COLORS.muted }}>{model.wait ?? ""}</span>
       <span style={{ color: COLORS.muted }}>{languageCount(model)}</span>
       <div style={{ textAlign: "right" }}>{stateLabel(model)}</div>
-      {info(model)}
+      <InfoButton model={model} onClick={() => details(model)} />
     </Focusable>
-  );
-
-  const heading = (text: string) => (
-    <div style={{ color: COLORS.muted, fontSize: "12px", textTransform: "uppercase", letterSpacing: ".05em", margin: "18px 0 6px" }}>{text}</div>
   );
 
   return (
@@ -262,7 +266,7 @@ export function ModelsTab({ data }: { data: Loaded }) {
 
       {picks.length > 0 && (
         <>
-          {heading(speak === "auto" ? "Recommended when it should detect the language" : `Recommended for ${speakName}`)}
+          <Heading text={speak === "auto" ? "Recommended when it should detect the language" : `Recommended for ${speakName}`} />
           <Focusable
             flow-children="horizontal"
             style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(picks.length, 2)}, minmax(0, 1fr))`, gap: "12px" }}
@@ -274,14 +278,14 @@ export function ModelsTab({ data }: { data: Loaded }) {
 
       {also.length > 0 && (
         <>
-          {heading(speak === "auto" ? `Other models that detect the language (${also.length})` : `Also understand ${speakName} (${also.length})`)}
+          <Heading text={speak === "auto" ? `Other models that detect the language (${also.length})` : `Also understand ${speakName} (${also.length})`} />
           {also.map(row)}
         </>
       )}
 
       {kept.length > 0 && (
         <>
-          {heading(`Downloaded, for other languages (${kept.length})`)}
+          <Heading text={`Downloaded, for other languages (${kept.length})`} />
           {kept.map(row)}
         </>
       )}

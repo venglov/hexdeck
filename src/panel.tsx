@@ -2,19 +2,19 @@ import { ButtonItem, DialogButton, DropdownItem, Field, Focusable, PanelSection,
 import { useState } from "react";
 
 import {
+  Config,
   HexModel,
   bytesLabel,
   installHex,
+  languageCount,
   languageName,
-  languageSummary,
-  pasteLast,
   restartHex,
   takeOverHex,
   testDictation,
 } from "./api";
-import { Bar, COLORS, Keys, STYLES, openPage, toast, truncate } from "./common";
+import { Bar, COLORS, Keys, STYLES, openPage, pasteAgain, report, truncate } from "./common";
 import { Loaded, useHexDeck } from "./state";
-import { Status, Tone, describe } from "./status";
+import { Status, StatusAction, Tone, describe } from "./status";
 
 const TONE_COLORS: Record<Tone, string> = {
   ok: COLORS.ok, recording: COLORS.recording, busy: COLORS.accent, off: COLORS.muted, warn: COLORS.warn, setup: COLORS.accent,
@@ -22,7 +22,29 @@ const TONE_COLORS: Record<Tone, string> = {
 
 const BROWSE = "__browse__";
 
+const ACTIONS: Record<StatusAction, { label: string; run: () => void | Promise<void> }> = {
+  install: { label: "Install Hex", run: () => report(installHex) },
+  models: { label: "Choose a model", run: () => openPage("models") },
+  takeover: { label: "Run Hex for Game Mode", run: () => report(takeOverHex) },
+  restart: { label: "Restart Hex", run: () => report(restartHex, "Hex restarted") },
+};
+
 const SETUP_STEPS = ["Install Hex", "Pick a model for your language", "Try it"];
+
+/** What to press, as the status calls for it. */
+function Instruction({ kind, config }: { kind: Status["instruction"]; config: Config }) {
+  const binding = <Keys buttons={config.binding} />;
+  const hold = config.trigger_mode === "hold";
+  switch (kind) {
+    case "recording": return hold ? <>Let go of {binding} to finish</> : <>Press {binding} again to finish</>;
+    case "ready": return hold ? <>Hold {binding} and speak</> : <>Press {binding}, speak, press again</>;
+    default: return null;
+  }
+}
+
+/** "25 languages" / "English only", in a sentence. */
+const languageSummary = (model: HexModel) =>
+  model.supported_languages.length === 1 ? `${languageCount(model)} only` : languageCount(model);
 
 /**
  * The card at the top of the panel: what dictation is doing, what to press,
@@ -31,24 +53,11 @@ const SETUP_STEPS = ["Install Hex", "Pick a model for your language", "Try it"];
  */
 function StatusCard({ data, status }: { data: Loaded; status: Status }) {
   const { state, refresh } = data;
-  const binding = <Keys buttons={state.config.binding} />;
-  const hold = state.config.trigger_mode === "hold";
-  const instruction = status.instruction === "recording"
-    ? (hold ? <>Let go of {binding} to finish</> : <>Press {binding} again to finish</>)
-    : status.instruction === "ready"
-      ? (hold ? <>Hold {binding} and speak</> : <>Press {binding}, speak, press again</>)
-      : null;
-
+  const action = status.action && ACTIONS[status.action];
   const act = async () => {
-    if (status.action === "models") return openPage("models");
-    const answer = status.action === "install" ? await installHex()
-      : status.action === "takeover" ? await takeOverHex()
-        : await restartHex();
-    if (!answer.ok) toast(answer.error || "That didn't work");
-    else if (status.action === "restart") toast("Hex restarted");
+    await action?.run();
     refresh();
   };
-  const actionLabel = { install: "Install Hex", models: "Choose a model", takeover: "Run Hex for Game Mode", restart: "Restart Hex" };
 
   return (
     <>
@@ -70,8 +79,12 @@ function StatusCard({ data, status }: { data: Loaded; status: Status }) {
               ))}
             </div>
           )}
-          {instruction && <div style={{ marginTop: "6px", fontSize: "13px" }}>{instruction}</div>}
-          {status.progress !== undefined && <Bar progress={status.progress ?? undefined} />}
+          {status.instruction && (
+            <div style={{ marginTop: "6px", fontSize: "13px" }}>
+              <Instruction kind={status.instruction} config={state.config} />
+            </div>
+          )}
+          {status.progress !== undefined && <Bar progress={status.progress} />}
           {status.detail && <div style={{ marginTop: "4px", fontSize: "12px", color: COLORS.muted }}>{status.detail}</div>}
           {status.tone === "ok" && state.last_error && (
             <div style={{ marginTop: "6px", fontSize: "12px", color: COLORS.warn }}>{state.last_error}</div>
@@ -83,9 +96,9 @@ function StatusCard({ data, status }: { data: Loaded; status: Status }) {
           )}
         </div>
       </PanelSectionRow>
-      {status.action && (
+      {action && (
         <PanelSectionRow>
-          <ButtonItem layout="below" onClick={act}>{actionLabel[status.action]}</ButtonItem>
+          <ButtonItem layout="below" onClick={act}>{action.label}</ButtonItem>
         </PanelSectionRow>
       )}
     </>
@@ -142,6 +155,8 @@ export function Panel() {
   const { config, hex, session } = state;
   const status = describe(state, models);
   const downloaded = models.filter((model) => model.installed || model.selected);
+  // Hex runs and has a model: it can be used.
+  const usable = hex.running && status.step !== 2;
   const memory = hex.running && hex.owned && hex.memory ? ` and frees ${bytesLabel(hex.memory)}` : "";
 
   const runTest = async () => {
@@ -150,11 +165,6 @@ export function Panel() {
     const answer = await testDictation(4);
     setTesting(false);
     setHeard(answer.ok ? (answer.text ? `“${answer.text}”` : "No speech heard") : answer.error ?? "Test failed");
-  };
-
-  const again = async () => {
-    const answer = await pasteLast();
-    if (!answer.ok) toast(answer.error ?? "Couldn't insert the text again");
   };
 
   return (
@@ -176,7 +186,7 @@ export function Panel() {
         )}
       </PanelSection>
 
-      {hex.running && status.step !== 2 && (
+      {usable && (
         <PanelSection title="Speech">
           <PanelSectionRow>
             <DropdownItem
@@ -223,13 +233,13 @@ export function Panel() {
               onChange={(value) => update("press_enter", value)}
             />
           </PanelSectionRow>
-          {hex.running && status.step !== 2 && (
+          {usable && (
             <PanelSectionRow>
               <Focusable flow-children="horizontal" style={{ display: "flex", gap: "8px", padding: "8px 0" }}>
                 <DialogButton style={{ minWidth: 0, flex: 1, padding: "8px 4px" }} disabled={testing} onClick={runTest}>
                   {testing ? "Speak now…" : "Try it"}
                 </DialogButton>
-                <DialogButton style={{ minWidth: 0, flex: 1, padding: "8px 4px" }} disabled={config.output === "type" && !state.last_text} onClick={again}>
+                <DialogButton style={{ minWidth: 0, flex: 1, padding: "8px 4px" }} disabled={config.output === "type" && !state.last_text} onClick={pasteAgain}>
                   Paste again
                 </DialogButton>
               </Focusable>

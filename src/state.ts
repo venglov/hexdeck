@@ -12,7 +12,7 @@ import {
   setConfig,
   setHexSetting,
 } from "./api";
-import { toast } from "./common";
+import { report, toast } from "./common";
 
 /** The picks per language, best first, from list_models. */
 export type Guide = Record<string, [string, Role][]>;
@@ -28,7 +28,7 @@ export const languageFor = (model: HexModel, speak: string) =>
 export const understands = (model: HexModel, speak: string) =>
   speak === "auto"
     ? model.language_mode === "automatic" || model.language_choices.includes("auto")
-    : (model.supported_languages ?? model.languages).includes(speak);
+    : model.supported_languages.includes(speak);
 
 /**
  * Everything the panel and the settings page show: HexDeck's state (polled
@@ -91,14 +91,12 @@ export function useHexDeck() {
   }, [preparing, reloadModels]);
 
   const update = async (key: string, value: unknown) => {
-    const answer = await setConfig(key, value);
-    if (!answer.ok) toast(answer.error ?? `Couldn't save ${key}`);
+    await report(() => setConfig(key, value), "", `Couldn't save ${key}`);
     refresh();
   };
 
   const updateHex = async (key: string, value: string) => {
-    const answer = await setHexSetting(key, value);
-    if (!answer.ok) toast(answer.error ?? `Hex didn't accept ${key}`);
+    await report(() => setHexSetting(key, value), "", `Hex didn't accept ${key}`);
     reloadModels();
   };
 

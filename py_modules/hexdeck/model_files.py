@@ -21,6 +21,7 @@ from __future__ import annotations
 import errno
 import fcntl
 import os
+from typing import Optional
 
 LOCK_NAME = ".download.lock"
 
@@ -39,6 +40,34 @@ def _inside(path: str, folder: str) -> bool:
     return os.path.commonpath([os.path.realpath(path), folder]) == folder
 
 
+def _take_lock(directory: str) -> Optional[int]:
+    """The models folder's download lock, held until closed; ``None`` when
+    there is no lock file."""
+    path = os.path.join(directory, LOCK_NAME)
+    try:
+        lock = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        raise RemoveError(f"Couldn't open {path}: {error.strerror}") from error
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as error:
+        os.close(lock)
+        if error.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
+            raise RemoveError("A model download is in progress. Try again when it finishes.") from error
+        raise RemoveError(f"Couldn't lock {path}: {error.strerror}") from error
+    return lock
+
+
+def _sync(directory: str) -> None:
+    folder = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
+
+
 def remove_model_files(path: str, home: str) -> None:
     """Delete the model at ``path`` (from ``hex model status``) and its
     companions. Refuses a path outside ``home`` or one that isn't a GGUF."""
@@ -49,22 +78,8 @@ def remove_model_files(path: str, home: str) -> None:
         raise RemoveError(f"{path} isn't in your home folder; HexDeck leaves it alone")
     if not os.path.isdir(directory):
         return
-    lock_path = os.path.join(directory, LOCK_NAME)
-    lock = None
+    lock = _take_lock(directory)
     try:
-        try:
-            lock = os.open(lock_path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
-        except FileNotFoundError:
-            lock = None
-        except OSError as error:
-            raise RemoveError(f"Couldn't open {lock_path}: {error.strerror}") from error
-        if lock is not None:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError as error:
-                if error.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
-                    raise RemoveError("A model download is in progress. Try again when it finishes.") from error
-                raise RemoveError(f"Couldn't lock {lock_path}: {error.strerror}") from error
         for file in companion_files(path):
             try:
                 os.remove(file)
@@ -72,11 +87,7 @@ def remove_model_files(path: str, home: str) -> None:
                 pass
             except OSError as error:
                 raise RemoveError(f"Couldn't delete {file}: {error.strerror}") from error
-        folder = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(folder)
-        finally:
-            os.close(folder)
+        _sync(directory)
     finally:
         if lock is not None:
             os.close(lock)

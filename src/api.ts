@@ -120,9 +120,9 @@ export type HexEvent = {
 
 export const getState = callable<[], State>("get_state");
 export const setConfig = callable<[key: string, value: unknown], Answer>("set_config");
+
 /** Hex's names for its language codes, from the last model list. */
 let hexLanguageNames: Record<string, string> = {};
-
 const listModelsRaw = callable<[], ModelList>("list_models");
 /** Hex's models; also remembers Hex's language names for languageName. */
 export const listModels = async (): Promise<ModelList> => {
@@ -149,40 +149,39 @@ export const cancelBindingCapture = callable<[], void>("cancel_binding_capture")
 
 export const bindingLabel = (buttons: string[]) => (buttons.length ? buttons.join(" + ") : "None");
 
-export const megabytes = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`;
+const megabytes = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`;
 
 /** "412 MB" / "21 GB", in the decimal units Hex's sizes use. */
 export const bytesLabel = (bytes: number) =>
   bytes >= 1e9 ? `${(bytes / 1e9).toFixed(bytes >= 1e10 ? 0 : 1)} GB` : `${Math.round(bytes / 1e6)} MB`;
 
+/** "German" / "25 languages". */
+export const languageCount = ({ supported_languages: codes }: HexModel): string =>
+  codes.length === 1 ? languageName(codes[0]) : `${codes.length} languages`;
 
-/** The languages a model understands, from the backend or its own list. */
-export const supportedLanguages = (model: HexModel): string[] =>
-  model.supported_languages ?? model.languages.filter((code) => code !== "auto" && code !== "*");
-
-/** A short note on the model's languages for its description. */
-export const languageSummary = (model: HexModel): string => {
-  const languages = supportedLanguages(model);
-  if (!model.supported_languages && model.languages.includes("*")) return "any language";
-  if (languages.length === 1) return `${languageName(languages[0])} only`;
-  return `${languages.length} languages`;
-};
-
-/** What Hex's picker says under a model's name: "2 s wait · 42 languages · 886 MB". */
-export const modelFacts = (model: HexModel): string => {
-  const languages = supportedLanguages(model);
-  const count = languages.length === 1 ? languageName(languages[0]) : `${languages.length} languages`;
-  return [model.wait, count, model.size].filter(Boolean).join(" · ");
-};
-
-export const percent = (part: number, whole: number) => Math.min(100, Math.max(0, (part / whole) * 100));
-
-/** "478 MB" / "1.6 GB" -> bytes, for a download progress bar. */
+/** "478 MB" / "1.6 GB" -> bytes. */
 export const parseSize = (size: string): number | null => {
   const match = /([\d.]+)\s*(KB|MB|GB)/i.exec(size || "");
   if (!match) return null;
   const unit = { KB: 1e3, MB: 1e6, GB: 1e9 }[match[2].toUpperCase() as "KB" | "MB" | "GB"];
   return parseFloat(match[1]) * unit;
+};
+
+const percent = (part: number, whole: number) => Math.min(100, Math.max(0, (part / whole) * 100));
+
+/** How far a download is: a percentage (null while the total isn't known), and the line to show. */
+export type Progress = { progress: number | null; detail: string };
+
+export const installProgress = ({ received, total }: State["install"]): Progress => ({
+  progress: total ? percent(received, total) : null,
+  detail: total ? `${megabytes(received)} of ${megabytes(total)}` : "",
+});
+
+export const modelProgress = (model: HexModel | undefined, received = 0): Progress => {
+  const total = model ? parseSize(model.size) : null;
+  if (!model || !total) return { progress: null, detail: megabytes(received) };
+  const progress = percent(received, total);
+  return { progress, detail: `${megabytes(received)} of ${model.size} · ${progress.toFixed(0)}%` };
 };
 
 /** Hex's language codes, with Hex's own name, else the browser's. */
