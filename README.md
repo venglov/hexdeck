@@ -22,9 +22,10 @@ way, offers the one button that fixes it (*Install Hex*, *Choose a model*,
 
 **All settings** opens HexDeck's full-screen page, with five tabs (L1/R1):
 
-- **Models**: say which language you speak and Hex's picks for it appear as
-  cards (*Recommended*, *Fastest*, *Fewest wrong words*, *Reads your
-  vocabulary*), followed by the other models that understand it, with their
+- **Models**: say which language you speak (any language until you do) and
+  the picks for it appear as cards (*Recommended*, *Fewest wrong words*,
+  *Reads your vocabulary*, …): Parakeet v3 and Orukeet wherever they
+  understand the language, Hex's own picks elsewhere. They're followed by the other models that understand it, with their
   wait, languages and size in columns. **A** uses or downloads a model, **X**
   deletes it (after a confirmation), **Y** shows every language it knows.
   Downloads run in the background with progress in the row and in the
@@ -50,7 +51,7 @@ Needs [Decky Loader](https://decky.xyz/).
    `~/.local/bin/hex`, checking its size, SHA-256 and Ed25519 release
    signature exactly as Hex's own installer does.
 4. Select **Choose a model**, say which language you speak, and press **A**
-   on one of Hex's picks. It downloads (about 0.25–2.4 GB); dictation is
+   on one of the recommended models. It downloads (about 0.25–2.4 GB); dictation is
    ready when the panel says *Ready*.
 5. Focus a text field, hold **L4 + R4**, speak, let go.
 

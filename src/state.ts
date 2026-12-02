@@ -14,7 +14,7 @@ import {
 } from "./api";
 import { toast } from "./common";
 
-/** Hex's picks per language, best first, from list_models. */
+/** The picks per language, best first, from list_models. */
 export type Guide = Record<string, [string, Role][]>;
 
 export const isPreparing = (model: HexModel, preparing: string | null | undefined) =>
@@ -104,8 +104,8 @@ export function useHexDeck() {
 
   const selected = models.find((model) => model.selected) ?? models.find((model) => model.id === state?.hex.model.id);
   const saved = state?.hex.model.language ?? "";
-  // Until you say what you speak, go by the language Hex has saved.
-  const speak = state?.config.speak_language || (guide[saved] ? saved : "auto");
+  // Until you say what you speak, it's any language.
+  const speak = state?.config.speak_language || "auto";
 
   const use = async (model: HexModel, language: string) => {
     const answer = await selectModel(model.id, language);

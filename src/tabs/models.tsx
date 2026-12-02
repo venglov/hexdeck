@@ -84,10 +84,10 @@ function ModelDetails({ model, speak, primary, onDelete, closeModal }: {
 }
 
 /**
- * The model picker. It starts from the language you speak: Hex's picks for
- * it as cards, then the other models that understand it, then what you have
- * downloaded for other languages; the rest stay folded away. One row is one
- * model: A uses or downloads it, X deletes it, Y opens its details.
+ * The model picker. It starts from the language you speak (any, until you
+ * say): the picks for it as cards, then the other models that understand it,
+ * then what you have downloaded for other languages; the rest stay folded
+ * away. One row is one model: A uses or downloads it, X deletes it, Y opens its details.
  */
 export function ModelsTab({ data }: { data: Loaded }) {
   const { state, models, guide, diskFree, speak, preparing, choose, setSpeak, reloadModels } = data;
@@ -262,7 +262,7 @@ export function ModelsTab({ data }: { data: Loaded }) {
 
       {picks.length > 0 && (
         <>
-          {heading(speak === "auto" ? "Hex's picks when it should detect the language" : `Hex's picks for ${speakName}`)}
+          {heading(speak === "auto" ? "Recommended when it should detect the language" : `Recommended for ${speakName}`)}
           <Focusable
             flow-children="horizontal"
             style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(picks.length, 2)}, minmax(0, 1fr))`, gap: "12px" }}
