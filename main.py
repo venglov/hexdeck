@@ -55,20 +55,16 @@ class Plugin:
     @staticmethod
     async def _call(method, *args):
         try:
-            result = await asyncio.to_thread(getattr(Plugin.deck, method), *args)
+            return await asyncio.to_thread(getattr(Plugin.deck, method), *args)
         except Exception as error:
             decky.logger.exception("%s failed", method)
             return {"ok": False, "error": str(error)}
-        return result if isinstance(result, dict) or result is None else {"ok": True, "value": result}
 
     async def get_state(self):
         return await self._call("get_state")
 
     async def set_config(self, key, value):
-        try:
-            return {"ok": True, **(await asyncio.to_thread(Plugin.deck.set_config, key, value))}
-        except ValueError as error:
-            return {"ok": False, "error": str(error)}
+        return await self._call("set_config", key, value)
 
     async def list_models(self):
         return await self._call("list_models")

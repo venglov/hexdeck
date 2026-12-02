@@ -75,19 +75,12 @@ STREAMING = {"parakeet_unified_en", "nemotron_3_5_asr"}
 
 TALK_SECONDS = 30.0
 
-# Badges, as Hex's picker words them.
+# Badges; the panel has Hex's wording for each (ROLE_LABELS in src/api.ts).
 RECOMMENDED = "recommended"
 FASTEST = "fastest"
 MOST_ACCURATE = "most_accurate"
 VOCABULARY = "vocabulary"
 MOST_LANGUAGES = "most_languages"
-ROLE_LABELS = {
-    RECOMMENDED: "Recommended",
-    FASTEST: "Fastest",
-    MOST_ACCURATE: "Fewest wrong words",
-    VOCABULARY: "Reads your vocabulary",
-    MOST_LANGUAGES: "Most languages",
-}
 
 # Hex's PARAKEET_V3_LANGUAGES and QWEN_LANGUAGES (artifacts.rs), for the
 # routing's fallbacks.

@@ -24,7 +24,6 @@ from .session import Account, process_identity, user_environment
 
 EXIT_OK = 0
 EXIT_FAILED = 1
-EXIT_USAGE = 2
 EXIT_NOT_RUNNING = 3
 EXIT_NO_SPEECH = 4
 
@@ -42,7 +41,7 @@ class HexResult:
     @property
     def message(self) -> str:
         """The most useful human-readable explanation of the reply."""
-        text = self.reply.get("message") if isinstance(self.reply, dict) else None
+        text = self.reply.get("message")
         if text:
             return str(text)
         if self.code == EXIT_NOT_RUNNING:
@@ -76,18 +75,15 @@ def parse_reply(stdout: str) -> dict:
 
 
 def candidate_paths(account: Account, configured: str = "") -> list[str]:
-    paths = []
-    if configured:
-        paths.append(os.path.expanduser(configured))
-    paths += [
+    """Where Hex may be, best first."""
+    paths = [
+        os.path.expanduser(configured),
         os.path.join(account.home, ".local", "bin", "hex"),
         "/usr/bin/hex",
         "/usr/local/bin/hex",
+        shutil.which("hex", path=user_environment(account)["PATH"]),
     ]
-    which = shutil.which("hex", path=user_environment(account)["PATH"])
-    if which:
-        paths.append(which)
-    return list(dict.fromkeys(paths))
+    return list(dict.fromkeys(path for path in paths if path))
 
 
 def find_hex(account: Account, configured: str = "") -> Optional[str]:
@@ -153,16 +149,14 @@ class HexCli:
         return self.run("model", "list", timeout=20)
 
     def use_model(self, model_id: str, language: str = "") -> HexResult:
-        args = ["model", "use", model_id]
-        if language:
-            args += ["--language", language]
-        return self.run(*args, timeout=30)
+        return self._choose_model("use", model_id, language)
 
     def install_model(self, model_id: str, language: str = "") -> HexResult:
-        args = ["model", "install", model_id]
-        if language:
-            args += ["--language", language]
-        return self.run(*args, timeout=30)
+        return self._choose_model("install", model_id, language)
+
+    def _choose_model(self, action: str, model_id: str, language: str) -> HexResult:
+        args = ["--language", language] if language else []
+        return self.run("model", action, model_id, *args, timeout=30)
 
     def cancel_model(self) -> HexResult:
         return self.run("model", "cancel", timeout=10)
@@ -190,6 +184,9 @@ class HexCli:
     def paste_last(self) -> HexResult:
         return self.run("paste-last", timeout=20)
 
+    def history(self, limit: int) -> HexResult:
+        return self.run("history", "--limit", str(limit), timeout=10)
+
     def vocabulary(self) -> HexResult:
         return self.run("vocabulary", "list", timeout=10)
 
@@ -199,9 +196,8 @@ class HexCli:
     def remove_vocabulary(self, term: str) -> HexResult:
         return self.run("vocabulary", "remove", term, timeout=10)
 
-    def quit(self, force: bool = False) -> HexResult:
-        args = ["quit"] + (["--force"] if force else [])
-        return self.run(*args, timeout=20)
+    def quit(self) -> HexResult:
+        return self.run("quit", "--force", timeout=20)
 
 
 def model_file(reply: dict) -> Optional[tuple]:

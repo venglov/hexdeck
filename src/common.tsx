@@ -1,16 +1,28 @@
-import { Field, Navigation, ProgressBar } from "@decky/ui";
+import { Navigation, ProgressBar } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { Fragment } from "react";
+
+import { Answer, pasteLast } from "./api";
 
 export const toast = (body: string, title = "HexDeck") => toaster.toast({ title, body, duration: 3500 });
 
 export const truncate = (text: string, length = 140) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
 
+/** Run an RPC and say how it went: the error, or `done` when there is something to say. */
+export const report = async (call: () => Promise<Answer>, done = "", failed = "That didn't work") => {
+  const answer = await call();
+  const body = answer.ok ? done : answer.error || failed;
+  if (body) toast(body);
+};
+
+/** Insert the last dictation again. */
+export const pasteAgain = () => report(pasteLast, "", "Couldn't insert the text again");
+
 /** The full-screen settings page, and the tab it opens on. */
 export const PAGE_ROUTE = "/hexdeck";
 export type PageTab = "models" | "controls" | "text" | "audio" | "help";
 let requestedTab: PageTab = "models";
-export const takeRequestedTab = () => requestedTab;
+export const getRequestedTab = () => requestedTab;
 export const openPage = (tab: PageTab = "models") => {
   requestedTab = tab;
   Navigation.Navigate(PAGE_ROUTE);
@@ -48,21 +60,12 @@ export function Keys({ buttons }: { buttons: string[] }) {
 /**
  * A progress bar the width of its container. Steam's ProgressBarWithInfo puts
  * its bar and status line beside the label, and in the Quick Access panel's
- * narrow width that row runs past the right edge. Here the text is the
- * Field's label and description and the bare bar sits below them.
+ * narrow width that row runs past the right edge, so this is the bare bar.
  */
-export function ProgressRow({ label, progress, detail }: { label: string; progress?: number; detail?: string }) {
-  return (
-    <Field label={label} description={detail} childrenLayout="below" childrenContainerWidth="max" bottomSeparator="none">
-      <Bar progress={progress} />
-    </Field>
-  );
-}
-
-export function Bar({ progress }: { progress?: number }) {
+export function Bar({ progress }: { progress: number | null }) {
   return (
     <div style={{ width: "100%", padding: "6px 0 2px", boxSizing: "border-box" }}>
-      <ProgressBar nProgress={progress} indeterminate={progress === undefined} />
+      <ProgressBar nProgress={progress ?? undefined} indeterminate={progress === null} />
     </div>
   );
 }

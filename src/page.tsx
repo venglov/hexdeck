@@ -1,7 +1,7 @@
 import { Tabs } from "@decky/ui";
 import { ReactNode, useState } from "react";
 
-import { PageTab, STYLES, takeRequestedTab } from "./common";
+import { PageTab, STYLES, getRequestedTab } from "./common";
 import { Loaded, useHexDeck } from "./state";
 import { AudioTab } from "./tabs/audio";
 import { ControlsTab } from "./tabs/controls";
@@ -24,7 +24,7 @@ function Pane({ children }: { children: ReactNode }) {
  */
 export function SettingsPage() {
   const loading = useHexDeck();
-  const [tab, setTab] = useState<string>(takeRequestedTab());
+  const [tab, setTab] = useState<string>(getRequestedTab);
   if (!loading.state) return null;
   const data = loading as Loaded;
 

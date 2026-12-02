@@ -1,7 +1,7 @@
 import { ButtonItem, DropdownItem, Field } from "@decky/ui";
 
-import { bindingLabel, bytesLabel, installHex, restartHex, takeOverHex } from "../api";
-import { toast } from "../common";
+import { Answer, bindingLabel, bytesLabel, installHex, restartHex, takeOverHex } from "../api";
+import { report } from "../common";
 import { Loaded } from "../state";
 import { describe } from "../status";
 
@@ -11,9 +11,8 @@ export function HelpTab({ data }: { data: Loaded }) {
   const { config, hex, session, controller, install } = state;
   const status = describe(state, models);
 
-  const run = async (call: () => Promise<{ ok: boolean; error?: string }>, done: string) => {
-    const answer = await call();
-    toast(answer.ok ? done : answer.error || "That didn't work");
+  const run = async (call: () => Promise<Answer>, done: string) => {
+    await report(call, done);
     refresh();
   };
 

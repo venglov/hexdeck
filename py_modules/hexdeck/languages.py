@@ -20,8 +20,6 @@ listed languages, as HexDeck 0.1 did.
 
 from __future__ import annotations
 
-from typing import Optional
-
 AUTO = "auto"
 
 # Hex's LANGUAGES (src/transcription/languages.rs): the languages Settings
@@ -62,7 +60,7 @@ OTHER_LANGUAGES = (
 )
 
 LISTED_CODES = tuple(code for code, _ in LISTED_LANGUAGES)
-LANGUAGE_NAMES = {code: name for code, name in LISTED_LANGUAGES + OTHER_LANGUAGES}
+LANGUAGE_NAMES = dict(LISTED_LANGUAGES + OTHER_LANGUAGES)
 
 # id -> (detects the language, takes a language). From Hex's catalog.
 MODEL_TRAITS = {
@@ -86,11 +84,6 @@ MODEL_TRAITS = {
 }
 
 
-def language_name(code: str) -> str:
-    """Hex's English name for ``code``, or the code when Hex has none."""
-    return "Automatic" if code == AUTO else LANGUAGE_NAMES.get(code, code)
-
-
 def model_languages(model: dict) -> list:
     """The languages Hex offers with the model, as its Settings order them
     (``ModelDefinition::language_choices``): the listed languages it knows
@@ -107,18 +100,15 @@ def language_info(model: dict) -> dict:
     ``language_choices`` (Auto first where the model takes it), and
     ``supported_languages`` (what it understands, whatever the setting)."""
     languages = model_languages(model)
-    traits: Optional[tuple] = MODEL_TRAITS.get(str(model.get("id", "")))
-    if traits is None:
-        detects = AUTO in (model.get("languages") or []) or None
-        choices = ([AUTO] if detects else []) + languages
-        mode = "choice" if len(choices) > 1 else "fixed"
-        return {"language_mode": mode, "detects_language": detects, "language_choices": choices,
-                "supported_languages": languages}
-    detects, takes_language = traits
+    traits = MODEL_TRAITS.get(str(model.get("id", "")))
+    if traits is not None:
+        detects, takes_language = traits
+    else:
+        detects, takes_language = AUTO in (model.get("languages") or []) or None, True
     if detects and not takes_language:
-        return {"language_mode": "automatic", "detects_language": True, "language_choices": [AUTO],
-                "supported_languages": languages}
-    choices = ([AUTO] if detects else []) + (languages if takes_language else languages[:1])
-    mode = "choice" if takes_language and len(choices) > 1 else "fixed"
+        mode, choices = "automatic", [AUTO]
+    else:
+        choices = ([AUTO] if detects else []) + (languages if takes_language else languages[:1])
+        mode = "choice" if takes_language and len(choices) > 1 else "fixed"
     return {"language_mode": mode, "detects_language": detects, "language_choices": choices,
             "supported_languages": languages}

@@ -139,7 +139,7 @@ class Installer:
 
     def snapshot(self) -> dict:
         received = self.received
-        if self._partial and os.path.exists(self._partial):
+        if self._partial:
             try:
                 received = os.path.getsize(self._partial)
             except OSError:
@@ -170,7 +170,8 @@ class Installer:
                                     **process_identity(self.account))
         except (OSError, subprocess.TimeoutExpired) as error:
             raise InstallError(f"Could not download {url}: {error}") from error
-        status = int(result.stdout.strip() or 0) if result.stdout.strip().isdigit() else 0
+        answer = result.stdout.strip()
+        status = int(answer) if answer.isdigit() else 0
         if result.returncode != 0 and status == 0:
             raise InstallError(f"Could not reach {url}: {result.stderr.strip() or 'curl failed'}")
         return status
@@ -189,61 +190,70 @@ class Installer:
         raise InstallError("Hex has no release to install")
 
     def _run(self, channel: str) -> None:
-        folder = None
         try:
-            if shutil.which("curl", path=user_environment(self.account)["PATH"]) is None:
-                raise InstallError("Installing Hex needs curl")
-            target = target_name()
-            bin_dir = os.path.dirname(self.destination)
-            self._make_user_dir(bin_dir)
-            # A temporary folder next to the destination, owned by the user,
-            # so curl (running as that user) can write into it and the final
-            # rename stays on one filesystem.
-            folder = tempfile.mkdtemp(prefix=".hexdeck-install-", dir=bin_dir)
-            self._chown(folder)
-            release = self._manifest(folder, channel, target)
-            self.version, self.total = release.version, release.size
-            self.stage = f"Downloading Hex {release.version}"
-            self.on_change()
-
-            artifact = os.path.join(folder, "hex")
-            self._partial = artifact
-            status = self._curl(HOST + release.url, artifact, release.size, 900)
-            self._partial = None
-            if status != 200:
-                raise InstallError(f"Downloading Hex answered HTTP {status}")
-            if os.path.getsize(artifact) != release.size:
-                raise InstallError("The download has the wrong size")
-            self.received = release.size
-            self.stage = "Verifying the download"
-            self.on_change()
-            if file_sha256(artifact) != release.sha256:
-                raise InstallError("The download's checksum doesn't match")
-
-            signature_path = os.path.join(folder, "hex.sig")
-            status = self._curl(HOST + release.signature_url, signature_path, 64, 60)
-            if status != 200:
-                raise InstallError(f"Downloading the signature answered HTTP {status}")
-            if file_sha256(signature_path) != release.signature_sha256:
-                raise InstallError("The signature's checksum doesn't match")
-            with open(signature_path, "rb") as stream:
-                signature = stream.read()
-            if not verify_signature(release.sha256, signature):
-                raise InstallError("The release signature doesn't verify; refusing to install it")
-
-            os.chmod(artifact, 0o755)
-            self._chown(artifact)
-            os.replace(artifact, self.destination)
-            self.state, self.stage = "done", f"Installed Hex {release.version}"
+            self._install(channel)
+            self.state, self.stage = "done", f"Installed Hex {self.version}"
         except InstallError as error:
             self.state, self.error = "failed", str(error)
         except Exception as error:  # pragma: no cover - unexpected
             self.state, self.error = "failed", f"Install failed: {error}"
         finally:
             self._partial = None
-            if folder:
-                shutil.rmtree(folder, ignore_errors=True)
             self.on_change()
+
+    def _install(self, channel: str) -> None:
+        if shutil.which("curl", path=user_environment(self.account)["PATH"]) is None:
+            raise InstallError("Installing Hex needs curl")
+        target = target_name()
+        bin_dir = os.path.dirname(self.destination)
+        self._make_user_dir(bin_dir)
+        # A temporary folder next to the destination, owned by the user,
+        # so curl (running as that user) can write into it and the final
+        # rename stays on one filesystem.
+        folder = tempfile.mkdtemp(prefix=".hexdeck-install-", dir=bin_dir)
+        try:
+            self._chown(folder)
+            release = self._manifest(folder, channel, target)
+            self.version, self.total = release.version, release.size
+            artifact = self._fetch_artifact(folder, release)
+            self._check_signature(folder, release)
+            os.chmod(artifact, 0o755)
+            self._chown(artifact)
+            os.replace(artifact, self.destination)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def _fetch_artifact(self, folder: str, release: Release) -> str:
+        """Download Hex and check its size and checksum."""
+        self.stage = f"Downloading Hex {release.version}"
+        self.on_change()
+        artifact = os.path.join(folder, "hex")
+        self._partial = artifact
+        status = self._curl(HOST + release.url, artifact, release.size, 900)
+        self._partial = None
+        if status != 200:
+            raise InstallError(f"Downloading Hex answered HTTP {status}")
+        if os.path.getsize(artifact) != release.size:
+            raise InstallError("The download has the wrong size")
+        self.received = release.size
+        self.stage = "Verifying the download"
+        self.on_change()
+        if file_sha256(artifact) != release.sha256:
+            raise InstallError("The download's checksum doesn't match")
+        return artifact
+
+    def _check_signature(self, folder: str, release: Release) -> None:
+        """Download the release's signature and verify it."""
+        path = os.path.join(folder, "hex.sig")
+        status = self._curl(HOST + release.signature_url, path, 64, 60)
+        if status != 200:
+            raise InstallError(f"Downloading the signature answered HTTP {status}")
+        if file_sha256(path) != release.signature_sha256:
+            raise InstallError("The signature's checksum doesn't match")
+        with open(path, "rb") as stream:
+            signature = stream.read()
+        if not verify_signature(release.sha256, signature):
+            raise InstallError("The release signature doesn't verify; refusing to install it")
 
     def _make_user_dir(self, path: str) -> None:
         missing = []

@@ -24,12 +24,12 @@ import time
 from typing import Any, Callable, Optional
 
 from . import VERSION
+from .catalog import all_recommendations, model_facts
 from .config import Config
 from .controller import ControllerReader
 from .hexcli import (EXIT_NO_SPEECH, EXIT_NOT_RUNNING, EXIT_OK, HexCli, HexResult, find_hex, model_file,
                      setting_choices, setting_value)
 from .installer import Installer
-from .catalog import all_recommendations, model_facts
 from .languages import LANGUAGE_NAMES, language_info
 from .model_files import RemoveError, remove_model_files
 from .service import HexService
@@ -41,14 +41,14 @@ logger = logging.getLogger("hexdeck.core")
 SESSION_INTERVAL = 3.0
 STATUS_MAX_AGE = 1.5
 
-# Keyboard shortcuts offered for Hex's own dictation hotkey (external or
-# Bluetooth keyboards). Hex's names: option is Alt, control is Ctrl.
 # Hex's settings the panel shows and changes; everything else stays Hex's.
 HEX_SETTINGS = (
     "dictation_hotkey", "sound_effects", "microphone", "avoid_bluetooth_microphone",
     "recording_audio_behavior", "transcription_device",
 )
 
+# Keyboard shortcuts offered for Hex's own dictation hotkey (external or
+# Bluetooth keyboards). Hex's names: option is Alt, control is Ctrl.
 KEYBOARD_SHORTCUTS = [
     ("option+space", "Alt + Space"),
     ("control+space", "Ctrl + Space"),
@@ -59,6 +59,11 @@ KEYBOARD_SHORTCUTS = [
 ]
 
 
+def failure(message: str) -> dict:
+    """An RPC answer saying what went wrong."""
+    return {"ok": False, "error": message}
+
+
 def transcript_text(reply: dict) -> str:
     """The text of a ``transcript`` reply."""
     text = reply.get("text")
@@ -67,13 +72,8 @@ def transcript_text(reply: dict) -> str:
 
 def last_history_text(reply: dict) -> str:
     """The newest entry's text from ``hex history --limit 1 --json``."""
-    candidates: list = []
-    for key in ("value", "entries", "history", "results", "dictations"):
-        value = reply.get(key)
-        if isinstance(value, list):
-            candidates = value
-            break
-    for entry in candidates:
+    lists = (reply.get(key) for key in ("value", "entries", "history", "results", "dictations"))
+    for entry in next((found for found in lists if isinstance(found, list)), []):
         if isinstance(entry, dict):
             for key in ("text", "final", "final_text", "transcript"):
                 if isinstance(entry.get(key), str):
@@ -108,7 +108,8 @@ class HexDeck:
         self.pill_hidden = False
         self.download_cancelled = False
 
-        self.jobs: "queue.Queue[Optional[tuple]]" = queue.Queue()
+        # "start", "stop", "cancel", "toggle"; None ends the worker.
+        self.jobs: "queue.Queue[Optional[str]]" = queue.Queue()
         self.stopping = threading.Event()
         self.threads: list[threading.Thread] = []
 
@@ -160,33 +161,16 @@ class HexDeck:
         choice = detect_display(self.account, self.config["display"])
         binary = find_hex(self.account, self.config["hex_path"])
         with self.lock:
-            changed = binary != self.binary
-            self.choice, self.binary = choice, binary
-            if changed:
+            if binary != self.binary:
                 self.version = HexCli(self.account, binary).version() if binary else None
+            self.choice, self.binary = choice, binary
         if binary is None:
             self.cli = None
             self._set_status(EXIT_NOT_RUNNING, {})
             return
         cli = HexCli(self.account, binary, choice.display)
         if choice.kind == "gamescope" and choice.display and self.config["enabled"]:
-            current = self.service.cli
-            retarget = (not self.service.wanted or current is None
-                        or current.display != choice.display or current.binary != binary)
-            if retarget:
-                self.service.budget.reset()
-                if self.service.start(cli):
-                    self._apply_game_mode_settings()
-            elif self.service.external:
-                # The Hex we borrowed went away: run our own.
-                if not self.service.answers():
-                    self.service.external = False
-                    self.service.supervise()
-                    self._apply_game_mode_settings()
-            elif not self.service.owned_running:
-                self.service.supervise()
-                if self.service.owned_running:
-                    self._apply_game_mode_settings()
+            self._run_service(cli)
             if self.service.error and self.service.error != self.last_error:
                 self._fail(self.service.error)
             self.cli = self.service.cli or cli
@@ -198,6 +182,16 @@ class HexDeck:
                 self.service.stop()
             self.cli = cli
         self.refresh_status(force=True)
+
+    def _run_service(self, cli: HexCli) -> None:
+        """Have a Hex running on ``cli``'s display, starting one if needed."""
+        if not self.service.wanted or not self.service.targets(cli):
+            self.service.budget.reset()
+            started = self.service.start(cli)
+        else:
+            started = self.service.supervise()
+        if started:
+            self._apply_game_mode_settings()
 
     def _apply_game_mode_settings(self) -> None:
         """Hide Hex's recording pill while HexDeck owns Hex in Game Mode."""
@@ -247,17 +241,15 @@ class HexDeck:
     def _on_combo(self, edge: str) -> None:
         if not self.config["enabled"]:
             return
-        now = time.monotonic()
         if self.config["trigger_mode"] == "toggle":
             if edge == "press":
-                self.jobs.put(("toggle",))
-            return
-        if edge == "press":
-            self.pressed_at = now
-            self.jobs.put(("start",))
+                self.jobs.put("toggle")
+        elif edge == "press":
+            self.pressed_at = time.monotonic()
+            self.jobs.put("start")
         else:
-            held_ms = (now - self.pressed_at) * 1000
-            self.jobs.put(("cancel",) if held_ms < self.config["min_hold_ms"] else ("stop",))
+            held_ms = (time.monotonic() - self.pressed_at) * 1000
+            self.jobs.put("cancel" if held_ms < self.config["min_hold_ms"] else "stop")
 
     def _on_capture(self, snapshot: dict) -> None:
         if snapshot.get("phase") == "captured" and snapshot.get("buttons"):
@@ -272,21 +264,19 @@ class HexDeck:
             if job is None:
                 return
             try:
-                getattr(self, f"_job_{job[0]}")(*job[1:])
+                self._run_job(job)
             except Exception as error:  # pragma: no cover - keep the worker alive
-                logger.exception("Dictation job %s failed", job[0])
+                logger.exception("Dictation job %s failed", job)
                 self._fail(f"Dictation failed: {error}")
 
-    def _require_cli(self) -> Optional[HexCli]:
+    def _run_job(self, job: str) -> None:
         cli = self.cli
         if cli is None:
             self._fail("Install Hex first")
-        return cli
-
-    def _job_start(self) -> None:
-        cli = self._require_cli()
-        if cli is None:
             return
+        getattr(self, f"_job_{job}")(cli)
+
+    def _job_start(self, cli: HexCli) -> None:
         result = cli.dictation("start")
         if result.ok:
             self.phase = "recording"
@@ -295,59 +285,51 @@ class HexDeck:
         else:
             self._fail(f"Couldn't start dictation: {result.message}")
 
-    def _job_cancel(self) -> None:
-        cli = self._require_cli()
-        if cli is None:
-            return
+    def _job_cancel(self, cli: HexCli) -> None:
         cli.dictation("cancel")
         if self.phase == "recording":
             self.phase = "idle"
             self.emit("cancelled")
 
-    def _job_toggle(self) -> None:
-        cli = self._require_cli()
-        if cli is None:
-            return
+    def _job_toggle(self, cli: HexCli) -> None:
         status = cli.status()
-        recording = (status.reply.get("capture") or {}).get("state") == "recording" if status.ok else False
+        recording = status.ok and (status.reply.get("capture") or {}).get("state") == "recording"
         if recording or self.phase == "recording":
-            self._job_stop()
+            self._job_stop(cli)
         else:
-            self._job_start()
+            self._job_start(cli)
 
-    def _job_stop(self) -> None:
-        cli = self._require_cli()
-        if cli is None:
-            return
+    def _job_stop(self, cli: HexCli) -> None:
         if self.config["output"] == "type":
             self.phase = "transcribing"
             self.emit("transcribing")
             result = cli.dictation("stop", print_text=True)
             self.phase = "idle"
             self._finish_typed(result)
-            return
-        result = cli.dictation("stop")
-        self.phase = "idle"
+        else:
+            result = cli.dictation("stop")
+            self.phase = "idle"
+            self._finish_pasted(result)
+
+    def _finish_pasted(self, result: HexResult) -> None:
+        reply = result.reply
         if not result.ok:
             self._fail(f"Couldn't finish dictation: {result.message}")
-        elif result.reply.get("status") == "done" and result.reply.get("changed", True) is not False \
-                and "discard" not in str(result.reply.get("message", "")).lower():
+        elif reply.get("status") != "done" or reply.get("changed") is False \
+                or "discard" in str(reply.get("message", "")).lower():
+            self.emit("nothing", message=result.message)
+        else:
             # Hex transcribes and pastes on its own from here.
             self.emit("transcribing")
             threading.Thread(target=self._report_pasted, daemon=True).start()
-        else:
-            self.emit("nothing", message=result.message)
 
     def _finish_typed(self, result: HexResult) -> None:
-        if result.code == EXIT_NO_SPEECH:
+        text = transcript_text(result.reply).strip()
+        if result.code == EXIT_NO_SPEECH or (result.ok and not text):
             self.emit("nothing", message="No speech heard")
             return
         if not result.ok:
             self._fail(f"Transcription failed: {result.message}")
-            return
-        text = transcript_text(result.reply).strip()
-        if not text:
-            self.emit("nothing", message="No speech heard")
             return
         try:
             dropped = self.keyboard.type(text, self.config["press_enter"])
@@ -369,7 +351,7 @@ class HexDeck:
             if capture.get("state") == "idle" and not capture.get("pending_jobs"):
                 break
             time.sleep(0.4)
-        history = cli.run("history", "--limit", "1", timeout=10)
+        history = cli.history(1)
         text = last_history_text(history.reply) if history.ok else ""
         if text:
             self.last_text = text
@@ -432,7 +414,7 @@ class HexDeck:
                 self._apply_game_mode_settings()
             else:
                 self._restore_pill()
-        return {"key": key, "value": stored}
+        return {"ok": True, "key": key, "value": stored}
 
     # -- RPC: Hex --------------------------------------------------------------
 
@@ -444,13 +426,13 @@ class HexDeck:
     @staticmethod
     def _answer(result: HexResult) -> dict:
         if result.ok:
-            return {"ok": True, "message": result.message if result.reply.get("message") else "", "reply": result.reply}
-        return {"ok": False, "error": result.message}
+            return {"ok": True, "message": str(result.reply.get("message") or "")}
+        return failure(result.message)
 
     def list_models(self) -> dict:
         result = self._cli_or_raise().models()
         if not result.ok:
-            return {"ok": False, "error": result.message, "models": []}
+            return {**failure(result.message), "models": []}
         models = result.reply.get("models") or []
         return {
             "ok": True,
@@ -469,55 +451,69 @@ class HexDeck:
         except OSError:
             return None
 
+    def _find_model(self, model_id: str) -> Optional[dict]:
+        return next((m for m in self.list_models()["models"] if m.get("id") == model_id), None)
+
     def remove_model(self, model_id: str) -> dict:
         """Delete a downloaded model's files (see ``model_files``)."""
         cli = self._cli_or_raise()
-        models = self.list_models().get("models", [])
-        model = next((m for m in models if m.get("id") == model_id), None)
+        model = self._find_model(model_id)
         if model is None:
-            return {"ok": False, "error": f"Hex has no model {model_id}"}
+            return failure(f"Hex has no model {model_id}")
         name = model.get("name") or model_id
-        if not model.get("installed"):
-            return {"ok": False, "error": f"{name} isn't downloaded"}
-        self.refresh_status(force=True)
-        with self.lock:
-            report = dict(self.status.get("model") or {})
-        fallback = report.get("fallback") if isinstance(report.get("fallback"), dict) else {}
-        if model.get("selected") or model_id in (report.get("id"), fallback.get("id")):
-            return {"ok": False, "error": f"{name} is the model Hex uses. Choose another one first."}
-        if report.get("preparing"):
-            return {"ok": False, "error": "A model download is in progress. Try again when it finishes."}
-        source = str(model.get("source") or "")
-        if source.startswith("found"):
-            return {"ok": False, "error": f"{name} belongs to another app ({source[6:].strip()}); HexDeck leaves it alone"}
-        if model_id.startswith("custom-") or source == "imported":
+        kept = self._why_kept(model, name)
+        if kept:
+            return failure(kept)
+        if model_id.startswith("custom-") or model.get("source") == "imported":
             answer = self._answer(cli.remove_import(model_id))
         else:
-            status = cli.model_status(model_id)
-            found = model_file(status.reply) if status.ok else None
-            if found is None:
-                return {"ok": False, "error": status.message if not status.ok else "Hex didn't say where the model is"}
-            try:
-                remove_model_files(found[1], cli.account.home)
-            except RemoveError as error:
-                return {"ok": False, "error": str(error)}
-            answer = {"ok": True}
+            answer = self._delete_download(cli, model_id)
         if answer["ok"]:
             logger.info("removed model %s", model_id)
             answer["message"] = f"Deleted {name}"
         return answer
 
+    def _why_kept(self, model: dict, name: str) -> str:
+        """Why a model mustn't be deleted now; empty when it can be."""
+        if not model.get("installed"):
+            return f"{name} isn't downloaded"
+        self.refresh_status(force=True)
+        with self.lock:
+            report = dict(self.status.get("model") or {})
+        fallback = report.get("fallback") if isinstance(report.get("fallback"), dict) else {}
+        if model.get("selected") or model["id"] in (report.get("id"), fallback.get("id")):
+            return f"{name} is the model Hex uses. Choose another one first."
+        if report.get("preparing"):
+            return "A model download is in progress. Try again when it finishes."
+        source = str(model.get("source") or "")
+        if source.startswith("found"):
+            return f"{name} belongs to another app ({source[6:].strip()}); HexDeck leaves it alone"
+        return ""
+
+    @staticmethod
+    def _delete_download(cli: HexCli, model_id: str) -> dict:
+        status = cli.model_status(model_id)
+        if not status.ok:
+            return failure(status.message)
+        found = model_file(status.reply)
+        if found is None:
+            return failure("Hex didn't say where the model is")
+        _installed, path = found
+        try:
+            remove_model_files(path, cli.account.home)
+        except RemoveError as error:
+            return failure(str(error))
+        return {"ok": True}
+
     def select_model(self, model_id: str, language: str = "") -> dict:
         cli = self._cli_or_raise()
-        models = self.list_models().get("models", [])
-        model = next((m for m in models if m.get("id") == model_id), None)
+        model = self._find_model(model_id)
         if model is None:
-            return {"ok": False, "error": f"Hex has no model {model_id}"}
-        result = cli.use_model(model_id, language) if model.get("installed") else cli.install_model(model_id, language)
+            return failure(f"Hex has no model {model_id}")
+        installed = bool(model.get("installed"))
+        result = cli.use_model(model_id, language) if installed else cli.install_model(model_id, language)
         self.refresh_status(force=True)
-        answer = self._answer(result)
-        answer["downloading"] = not model.get("installed")
-        return answer
+        return {**self._answer(result), "downloading": not installed}
 
     def cancel_model_download(self) -> dict:
         self.download_cancelled = True
@@ -528,17 +524,18 @@ class HexDeck:
         each (``hex settings list``); a Hex without the list answers one
         key at a time, without choices."""
         cli = self._cli_or_raise()
-        values: dict = {key: None for key in HEX_SETTINGS}
+        values: dict = dict.fromkeys(HEX_SETTINGS)
         choices: dict = {}
         listed = cli.list_settings()
         entries = listed.reply.get("settings") if listed.ok else None
         if isinstance(entries, list) and entries:
             for entry in entries:
-                if isinstance(entry, dict) and entry.get("key") in values:
-                    values[entry["key"]] = entry.get("value")
-                    found = setting_choices(entry)
-                    if found:
-                        choices[entry["key"]] = found
+                if not isinstance(entry, dict) or entry.get("key") not in values:
+                    continue
+                values[entry["key"]] = entry.get("value")
+                found = setting_choices(entry)
+                if found:
+                    choices[entry["key"]] = found
         else:
             for key in HEX_SETTINGS:
                 result = cli.get_setting(key)
@@ -547,7 +544,7 @@ class HexDeck:
 
     def set_hex_setting(self, key: str, value: str) -> dict:
         if key not in HEX_SETTINGS:
-            return {"ok": False, "error": f"HexDeck doesn't change {key}"}
+            return failure(f"HexDeck doesn't change {key}")
         return self._answer(self._cli_or_raise().set_setting(key, value))
 
     def paste_last(self) -> dict:
@@ -555,11 +552,11 @@ class HexDeck:
         mode, the virtual keyboard."""
         if self.config["output"] == "type":
             if not self.last_text:
-                return {"ok": False, "error": "Nothing has been dictated yet"}
+                return failure("Nothing has been dictated yet")
             try:
                 self.keyboard.type(self.last_text, self.config["press_enter"])
             except OSError as error:
-                return {"ok": False, "error": f"Couldn't type the text: {error.strerror or error}"}
+                return failure(f"Couldn't type the text: {error.strerror or error}")
             return {"ok": True}
         answer = self._answer(self._cli_or_raise().paste_last())
         if answer["ok"]:
@@ -571,37 +568,30 @@ class HexDeck:
     def get_vocabulary(self) -> dict:
         result = self._cli_or_raise().vocabulary()
         if not result.ok:
-            return {"ok": False, "error": result.message, "terms": []}
+            return {**failure(result.message), "terms": []}
         terms = [entry["term"] for entry in result.reply.get("entries") or []
                  if isinstance(entry, dict) and isinstance(entry.get("term"), str)]
         return {"ok": True, "terms": terms}
 
-    @staticmethod
-    def _term(term: Any) -> str:
-        term = " ".join(str(term).split()) if isinstance(term, str) else ""
-        if not term or len(term) > 80:
-            raise ValueError("A vocabulary term is 1 to 80 characters")
-        if term.startswith("-"):
-            raise ValueError("A vocabulary term can't start with a dash")
-        return term
-
     def add_vocabulary(self, term: str) -> dict:
-        try:
-            term = self._term(term)
-        except ValueError as error:
-            return {"ok": False, "error": str(error)}
-        return self._answer(self._cli_or_raise().add_vocabulary(term))
+        return self._change_vocabulary(HexCli.add_vocabulary, term)
 
     def remove_vocabulary(self, term: str) -> dict:
-        try:
-            term = self._term(term)
-        except ValueError as error:
-            return {"ok": False, "error": str(error)}
-        return self._answer(self._cli_or_raise().remove_vocabulary(term))
+        return self._change_vocabulary(HexCli.remove_vocabulary, term)
+
+    def _change_vocabulary(self, change: Callable[[HexCli, str], HexResult], term: str) -> dict:
+        term = " ".join(term.split()) if isinstance(term, str) else ""
+        if not 1 <= len(term) <= 80:
+            return failure("A vocabulary term is 1 to 80 characters")
+        if term.startswith("-"):
+            return failure("A vocabulary term can't start with a dash")
+        return self._answer(change(self._cli_or_raise(), term))
+
+    # -- RPC: install and service ----------------------------------------------
 
     def install_hex(self) -> dict:
         if not self.installer.start():
-            return {"ok": False, "error": "An install is already running"}
+            return failure("An install is already running")
         return {"ok": True}
 
     def _on_install_change(self) -> None:
@@ -615,7 +605,7 @@ class HexDeck:
     def take_over_hex(self) -> dict:
         """Quit a Hex HexDeck didn't start and run one on Game Mode's display."""
         if self.binary is None or self.choice.kind != "gamescope" or not self.choice.display:
-            return {"ok": False, "error": "Only available in Game Mode with Hex installed"}
+            return failure("Only available in Game Mode with Hex installed")
         ok = self.service.take_over(HexCli(self.account, self.binary, self.choice.display))
         if ok:
             self._apply_game_mode_settings()
@@ -636,7 +626,7 @@ class HexDeck:
         seconds = max(1.0, min(10.0, float(seconds)))
         started = cli.dictation("start")
         if not started.ok:
-            return {"ok": False, "error": started.message}
+            return failure(started.message)
         self.emit("recording")
         time.sleep(seconds)
         result = cli.dictation("stop", print_text=True)
@@ -644,7 +634,7 @@ class HexDeck:
             self.emit("nothing", message="No speech heard")
             return {"ok": True, "text": ""}
         if not result.ok:
-            return {"ok": False, "error": result.message}
+            return failure(result.message)
         text = transcript_text(result.reply)
         self.last_text = text
         return {"ok": True, "text": text}

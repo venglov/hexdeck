@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import tempfile
 from typing import Any
 
@@ -54,13 +55,15 @@ CHOICES = {
     "trigger_mode": ("hold", "toggle"),
     "output": ("paste", "type"),
 }
+SPEAK_LANGUAGES = ("", AUTO, *LANGUAGE_NAMES)
+DISPLAY = re.compile(r"auto|:[0-9]+")
 
 
 def validate(key: str, value: Any) -> Any:
     """The value to store for ``key``; raises ``ValueError`` when invalid."""
     if key not in DEFAULTS:
         raise ValueError(f"Unknown setting: {key}")
-    if key in ("enabled", "press_enter", "hide_hex_pill", "notifications"):
+    if isinstance(DEFAULTS[key], bool):
         if not isinstance(value, bool):
             raise ValueError(f"{key} must be true or false")
         return value
@@ -77,11 +80,11 @@ def validate(key: str, value: Any) -> Any:
             raise ValueError("min_hold_ms must be a number")
         return int(max(0, min(2000, value)))
     if key == "display":
-        if not isinstance(value, str) or not (value == "auto" or (value.startswith(":") and value[1:].isdigit())):
+        if not isinstance(value, str) or not DISPLAY.fullmatch(value):
             raise ValueError("display must be auto or an X display like :1")
         return value
     if key == "speak_language":
-        if value not in ("", AUTO) and value not in LANGUAGE_NAMES:
+        if value not in SPEAK_LANGUAGES:
             raise ValueError("speak_language must be auto or one of Hex's language codes")
         return value
     if key == "hex_path":

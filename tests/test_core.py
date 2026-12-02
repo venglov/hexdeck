@@ -65,8 +65,7 @@ def deck(tmp_path, account, monkeypatch):
 
 def drain(deck):
     while not deck.jobs.empty():
-        job = deck.jobs.get()
-        getattr(deck, f"_job_{job[0]}")(*job[1:])
+        deck._run_job(deck.jobs.get())
 
 
 def kinds(deck):
@@ -102,6 +101,18 @@ def test_service_is_restarted_after_a_crash(deck, home):
     deck.refresh_session()
     assert deck.service.owned_running
     assert calls(home).count("service DISPLAY=:1") == 2
+
+
+def test_takes_over_when_a_borrowed_hex_goes_away(deck, account, home, tmp_path):
+    other = HexService(account, str(tmp_path / "other.log"))
+    assert other.start(HexCli(account, str(home / ".local/bin/hex"), ":0"))
+    deck.refresh_session()
+    assert deck.service.external
+    assert "settings set indicator_position hidden DISPLAY=:1" not in calls(home)
+    other.stop()
+    deck.refresh_session()
+    assert deck.service.owned_running and not deck.service.external
+    assert "settings set indicator_position hidden DISPLAY=:1" in calls(home)
 
 
 def test_hold_to_dictate_pastes_through_hex(deck, home):
