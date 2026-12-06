@@ -46,7 +46,12 @@ def load():
                  "settings": {"indicator_position": "top", "sound_effects": True,
                               "dictation_hotkey": "option+space",
                               "microphone": "system-default", "avoid_bluetooth_microphone": True,
-                              "recording_audio_behavior": "nothing"}}
+                              "recording_audio_behavior": "nothing",
+                              "clean_up_what_i_say": True, "chinese_script": "simplified",
+                              "cjk_spacing": True},
+                 # Newest first, as `hex history` lists it.
+                 "history": [{"id": 1, "timestamp_ms": 0, "kind": "dictation",
+                              "final_text": "Hello from Hex."}]}
         install_file("parakeet_v3")
         save(state)
         return state
@@ -136,6 +141,13 @@ if args[:1] == ["dictation"]:
             if not was:
                 reply(1, status="error", code="not-recording", message="Nothing is recording")
             reply(0, status="transcript", text="Hello from Hex.")
+        # Hex records the dictation in History once it has pasted it; with
+        # `history_lag` the entry isn't on disk yet when HexDeck reads it.
+        if was and not state.get("history_lag"):
+            history = state.setdefault("history", [])
+            history.insert(0, {"id": len(history) + 1, "timestamp_ms": int(time.time() * 1000),
+                               "kind": "dictation", "final_text": "Pasted by Hex."})
+            save(state)
         reply(0, status="done", message="Transcribing", changed=True)
 if args[:2] == ["model", "list"]:
     reply(0, status="models", models=[
@@ -154,9 +166,12 @@ if args[:2] in (["model", "use"], ["model", "install"]):
     reply(0, status="done", message=f"Using {args[2]}", changed=True)
 if args == ["settings", "list"]:
     choices = {"microphone": ["system-default", "Steam Deck Microphone", {"value": "USB Headset", "label": "USB Headset"}],
-               "recording_audio_behavior": ["nothing", "duck", "mute"]}
+               "recording_audio_behavior": ["nothing", "duck", "mute"],
+               "chinese_script": ["simplified", "traditional_tw", "traditional_hk"]}
+    unavailable = state.get("unavailable", [])
     reply(0, status="settings", settings=[
-        {"key": key, "value": value, **({"choices": choices[key]} if key in choices else {})}
+        {"key": key, "value": value, "available": key not in unavailable,
+         **({"choices": choices[key]} if key in choices else {})}
         for key, value in state["settings"].items()])
 if args == ["paste-last"]:
     reply(0, status="done", message="Pasted", changed=True)
@@ -185,5 +200,7 @@ if args[:2] == ["settings", "set"]:
     save(state)
     reply(0, status="done", message="Saved", changed=True)
 if args[:1] == ["history"]:
-    reply(0, status="history", entries=[{"text": "Hello from Hex."}])
+    limit = int(args[args.index("--limit") + 1]) if "--limit" in args else 20
+    reply(0, status="history", version=1, retention="forever",
+          entries=state.get("history", [])[:limit], truncated=False)
 reply(2, status="error", code="usage", message="unknown command " + " ".join(args))

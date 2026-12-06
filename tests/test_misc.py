@@ -170,16 +170,21 @@ def test_language_info_for_an_unknown_model():
 def test_whisper_offers_the_languages_hex_lists_in_hex_order():
     from hexdeck.languages import LANGUAGE_NAMES, LISTED_CODES, language_info
     whisper = language_info({"id": "whisper_large_v3_turbo", "languages": ["*"]})
-    assert whisper["supported_languages"] == list(LISTED_CODES) and len(LISTED_CODES) == 42
+    assert whisper["supported_languages"] == list(LISTED_CODES) and len(LISTED_CODES) == 45
+    assert LISTED_CODES[-3:] == ("km", "az", "ca")  # Hex 3.6 lists them
     assert whisper["language_choices"] == ["auto"] + list(LISTED_CODES)
     # Parakeet v3 hears the language itself, but still says which it knows.
     parakeet = language_info({"id": "parakeet_v3", "languages": ["de", "en", "ru"]})
     assert parakeet["language_choices"] == ["auto"]
     assert parakeet["supported_languages"] == ["en", "de", "ru"]
+    # Fluid Speech Pro, like v3, has no language input (Hex 3.6).
+    assert language_info({"id": "fluid_speech_pro", "languages": ["en", "de", "auto"]})["language_mode"] == "automatic"
+    assert language_info({"id": "kb_whisper_medium", "languages": ["sv"]})["language_mode"] == "fixed"
     # An import's unlisted language comes after the listed ones.
     assert language_info({"id": "custom-3", "languages": ["nn", "en"]})["supported_languages"] == ["en", "nn"]
     assert LANGUAGE_NAMES["zh"] == "Mandarin Chinese"
     assert LANGUAGE_NAMES["nn"] == "Norwegian Nynorsk"
+    assert LANGUAGE_NAMES["nb"] == "Norwegian Bokmål"
 
 
 def test_model_facts_match_hex_picker():
@@ -192,6 +197,10 @@ def test_model_facts_match_hex_picker():
     assert model_facts({"id": "nemotron_3_5_asr"})["wait"] == "No wait"
     assert model_facts({"id": "custom-1", "streams": True})["wait"] == "No wait"
     assert model_facts({"id": "custom-1"}) == {"description": "", "wait": None, "wait_seconds": None}
+    # Hex 3.6's new models.
+    assert model_facts({"id": "qwen3_asr_1_7b"})["wait"] == "3 s wait"
+    assert model_facts({"id": "kb_whisper_medium"})["description"] == "Whisper, tuned for Swedish by its National Library"
+    assert model_facts({"id": "fluid_speech_pro"})["wait"] == "Under 1 s wait"
 
 
 def test_recommendations_put_parakeet_first():
@@ -200,9 +209,13 @@ def test_recommendations_put_parakeet_first():
     assert recommendations("auto") == parakeet + [["whisper_large_v3_turbo", "most_languages"]]
     assert recommendations("en")[0] == ["parakeet_unified_en", "recommended"]
     # Parakeet v3's languages, even where Hex picks a specialised model.
-    for code in ("ru", "de", "el", "sv", "mt"):
+    for code in ("ru", "de", "el", "mt"):
         assert recommendations(code) == parakeet + [["whisper_large_v3_turbo", "vocabulary"]], code
+    # Swedish: KB-Whisper, Hex's pick, stands where Whisper would.
+    assert recommendations("sv") == parakeet + [["kb_whisper_medium", "vocabulary"]]
+    assert recommendations("zh") == [["qwen3_asr06_b", "recommended"], ["sense_voice_small", "fastest"],
+                                     ["qwen3_asr_1_7b", "most_accurate"]]
     assert recommendations("th")[0] == ["qwen3_asr06_b", "recommended"]  # Qwen's languages
     assert recommendations("bn") == [["whisper_large_v3_turbo", "recommended"]]
     assert recommendations("ja")[0] == ["whisper_large_v3_turbo", "recommended"]  # Hex's routing
-    assert len(all_recommendations()) == 43
+    assert len(all_recommendations()) == 46

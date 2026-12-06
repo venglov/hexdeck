@@ -35,8 +35,10 @@ BLURBS = {
     "parakeet_v2": "The English model before Parakeet Unified",
     "parakeet_v3": "25 European languages, and it hears which one you speak",
     "orukeet": "A Parakeet v3 fine-tune, a bit more accurate in 20 of its 25 languages",
+    "fluid_speech_pro": "A Parakeet v3 retrain with fewer wrong words in its 25 languages",
     "parakeet_ultra": "Parakeet v3, retrained for fewer wrong words",
     "qwen3_asr06_b": "Chinese and 29 more, and it reads your vocabulary",
+    "qwen3_asr_1_7b": "More accurate in Chinese and 29 more, and it reads your vocabulary",
     "qwencleo_asr_1_7b": "Egyptian Arabic, mixed with English",
     "ivrit_whisper_large_v3_turbo": "Whisper, tuned for Hebrew",
     "sense_voice_small": "Chinese, Japanese, Korean and English. A small download",
@@ -45,6 +47,7 @@ BLURBS = {
     "nemotron_3_5_asr": "Writes while you talk, in 27 languages",
     "gigaam_v3": "Russian, with punctuation. A small download",
     "nb_whisper_medium": "Whisper, tuned for Norwegian by its National Library",
+    "kb_whisper_medium": "Whisper, tuned for Swedish by its National Library",
     "granite_speech_5": "IBM's model for seven languages, with punctuation",
 }
 
@@ -54,8 +57,10 @@ REALTIME = {
     "parakeet_v2": 55,
     "parakeet_v3": 33,
     "orukeet": 33,
+    "fluid_speech_pro": 33,
     "whisper_large_v3_turbo": 19,
     "qwen3_asr06_b": 16,
+    "qwen3_asr_1_7b": 9,
     "qwencleo_asr_1_7b": 9,
     "ivrit_whisper_large_v3_turbo": 19,
     "sense_voice_small": 72,
@@ -66,6 +71,7 @@ REALTIME = {
     "nemotron_3_5_asr": 25,
     "gigaam_v3": 40,
     "nb_whisper_medium": 17,
+    "kb_whisper_medium": 17,
     "granite_speech_5": 25,
 }
 
@@ -102,13 +108,16 @@ _ROUTING = {
            ("whisper_large_v3_turbo", VOCABULARY)),
     # Hex's picks where Parakeet doesn't understand the language.
     "zh": (("qwen3_asr06_b", RECOMMENDED), ("sense_voice_small", FASTEST),
-           ("whisper_large_v3_turbo", VOCABULARY)),
+           ("qwen3_asr_1_7b", MOST_ACCURATE)),
     "yue": (("qwen3_asr06_b", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY)),
     "ko": (("qwen3_asr06_b", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY)),
     "ja": (("whisper_large_v3_turbo", RECOMMENDED), ("sense_voice_small", FASTEST)),
     "ar": (("whisper_large_v3_turbo", RECOMMENDED), ("cohere_transcribe", MOST_ACCURATE)),
     "he": (("ivrit_whisper_large_v3_turbo", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY)),
     "no": (("nb_whisper_medium", RECOMMENDED), ("whisper_large_v3_turbo", VOCABULARY)),
+    # Hex recommends KB-Whisper for Swedish; it is a Whisper, so it also
+    # reads the vocabulary, and here it stands where Whisper would.
+    "sv": PARAKEET_PICKS + (("kb_whisper_medium", VOCABULARY),),
     "vi": (("qwen3_asr06_b", RECOMMENDED), ("cohere_transcribe", MOST_ACCURATE),
            ("whisper_large_v3_turbo", VOCABULARY)),
 }

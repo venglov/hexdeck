@@ -177,6 +177,74 @@
    "wait_seconds": 0.9090909090909091
   },
   {
+   "id": "fluid_speech_pro",
+   "name": "Fluid Speech Pro",
+   "languages": [
+    "bg",
+    "hr",
+    "cs",
+    "da",
+    "nl",
+    "en",
+    "et",
+    "fi",
+    "fr",
+    "de",
+    "el",
+    "hu",
+    "it",
+    "lv",
+    "lt",
+    "mt",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "sk",
+    "sl",
+    "es",
+    "sv",
+    "uk"
+   ],
+   "size": "741 MB",
+   "streams": false,
+   "language_mode": "automatic",
+   "detects_language": true,
+   "language_choices": [
+    "auto"
+   ],
+   "supported_languages": [
+    "en",
+    "es",
+    "fr",
+    "de",
+    "pt",
+    "it",
+    "ru",
+    "uk",
+    "nl",
+    "pl",
+    "sv",
+    "da",
+    "fi",
+    "cs",
+    "el",
+    "ro",
+    "hu",
+    "bg",
+    "hr",
+    "et",
+    "lv",
+    "lt",
+    "mt",
+    "sk",
+    "sl"
+   ],
+   "description": "A Parakeet v3 retrain with fewer wrong words in its 25 languages",
+   "wait": "Under 1 s wait",
+   "wait_seconds": 0.9090909090909091
+  },
+  {
    "id": "whisper_large_v3_turbo",
    "name": "Whisper large-v3-turbo",
    "languages": [
@@ -229,7 +297,10 @@
     "sk",
     "sl",
     "mk",
-    "fil"
+    "fil",
+    "km",
+    "az",
+    "ca"
    ],
    "supported_languages": [
     "en",
@@ -273,7 +344,10 @@
     "sk",
     "sl",
     "mk",
-    "fil"
+    "fil",
+    "km",
+    "az",
+    "ca"
    ],
    "description": "Almost any language, and it reads your vocabulary",
    "wait": "2 s wait",
@@ -386,6 +460,114 @@
    "description": "Chinese and 29 more, and it reads your vocabulary",
    "wait": "2 s wait",
    "wait_seconds": 1.875
+  },
+  {
+   "id": "qwen3_asr_1_7b",
+   "name": "Qwen3-ASR 1.7B",
+   "languages": [
+    "zh",
+    "en",
+    "yue",
+    "ar",
+    "de",
+    "fr",
+    "es",
+    "pt",
+    "id",
+    "it",
+    "ko",
+    "ru",
+    "th",
+    "vi",
+    "ja",
+    "tr",
+    "hi",
+    "ms",
+    "nl",
+    "sv",
+    "da",
+    "fi",
+    "pl",
+    "cs",
+    "fil",
+    "fa",
+    "el",
+    "ro",
+    "hu",
+    "mk"
+   ],
+   "size": "2.2 GB",
+   "streams": false,
+   "language_mode": "choice",
+   "detects_language": true,
+   "language_choices": [
+    "auto",
+    "en",
+    "zh",
+    "yue",
+    "ja",
+    "ko",
+    "es",
+    "fr",
+    "de",
+    "pt",
+    "it",
+    "ar",
+    "hi",
+    "vi",
+    "ru",
+    "nl",
+    "pl",
+    "tr",
+    "sv",
+    "da",
+    "fi",
+    "cs",
+    "el",
+    "ro",
+    "hu",
+    "id",
+    "ms",
+    "th",
+    "fa",
+    "mk",
+    "fil"
+   ],
+   "supported_languages": [
+    "en",
+    "zh",
+    "yue",
+    "ja",
+    "ko",
+    "es",
+    "fr",
+    "de",
+    "pt",
+    "it",
+    "ar",
+    "hi",
+    "vi",
+    "ru",
+    "nl",
+    "pl",
+    "tr",
+    "sv",
+    "da",
+    "fi",
+    "cs",
+    "el",
+    "ro",
+    "hu",
+    "id",
+    "ms",
+    "th",
+    "fa",
+    "mk",
+    "fil"
+   ],
+   "description": "More accurate in Chinese and 29 more, and it reads your vocabulary",
+   "wait": "3 s wait",
+   "wait_seconds": 3.3333333333333335
   },
   {
    "id": "qwencleo_asr_1_7b",
@@ -699,6 +881,26 @@
    "wait_seconds": 1.7647058823529411
   },
   {
+   "id": "kb_whisper_medium",
+   "name": "KB-Whisper Medium",
+   "languages": [
+    "sv"
+   ],
+   "size": "539 MB",
+   "streams": false,
+   "language_mode": "fixed",
+   "detects_language": false,
+   "language_choices": [
+    "sv"
+   ],
+   "supported_languages": [
+    "sv"
+   ],
+   "description": "Whisper, tuned for Swedish by its National Library",
+   "wait": "2 s wait",
+   "wait_seconds": 1.7647058823529411
+  },
+  {
    "id": "granite_speech_5",
    "name": "Granite Speech 5.0",
    "languages": [
@@ -774,8 +976,11 @@
   "sl": "Slovenian",
   "mk": "Macedonian",
   "fil": "Filipino",
-  "nn": "Norwegian Nynorsk",
+  "km": "Khmer",
+  "az": "Azerbaijani",
   "ca": "Catalan",
+  "nb": "Norwegian Bokm\u00e5l",
+  "nn": "Norwegian Nynorsk",
   "ta": "Tamil",
   "ur": "Urdu",
   "la": "Latin",
@@ -784,7 +989,6 @@
   "cy": "Welsh",
   "te": "Telugu",
   "sr": "Serbian",
-  "az": "Azerbaijani",
   "kn": "Kannada",
   "br": "Breton",
   "eu": "Basque",
@@ -800,7 +1004,6 @@
   "mr": "Marathi",
   "pa": "Punjabi",
   "si": "Sinhala",
-  "km": "Khmer",
   "sn": "Shona",
   "yo": "Yoruba",
   "so": "Somali",
@@ -873,8 +1076,8 @@
     "fastest"
    ],
    [
-    "whisper_large_v3_turbo",
-    "vocabulary"
+    "qwen3_asr_1_7b",
+    "most_accurate"
    ]
   ],
   "yue": [
@@ -1089,7 +1292,7 @@
     "most_accurate"
    ],
    [
-    "whisper_large_v3_turbo",
+    "kb_whisper_medium",
     "vocabulary"
    ]
   ],
@@ -1348,6 +1551,24 @@
    ]
   ],
   "fil": [
+   [
+    "whisper_large_v3_turbo",
+    "recommended"
+   ]
+  ],
+  "km": [
+   [
+    "whisper_large_v3_turbo",
+    "recommended"
+   ]
+  ],
+  "az": [
+   [
+    "whisper_large_v3_turbo",
+    "recommended"
+   ]
+  ],
+  "ca": [
    [
     "whisper_large_v3_turbo",
     "recommended"

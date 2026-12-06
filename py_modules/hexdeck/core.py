@@ -41,10 +41,16 @@ logger = logging.getLogger("hexdeck.core")
 SESSION_INTERVAL = 3.0
 STATUS_MAX_AGE = 1.5
 
+# Reads of ``hex history`` (0.25 s apart) before giving up on this
+# dictation's entry.
+HISTORY_ATTEMPTS = 6
+
 # Hex's settings the panel shows and changes; everything else stays Hex's.
 HEX_SETTINGS = (
     "dictation_hotkey", "sound_effects", "microphone", "avoid_bluetooth_microphone",
     "recording_audio_behavior", "transcription_device",
+    # Hex 3.6: English clean-up (on by default), and how Chinese is written.
+    "clean_up_what_i_say", "chinese_script", "cjk_spacing",
 )
 
 # Keyboard shortcuts offered for Hex's own dictation hotkey (external or
@@ -70,11 +76,18 @@ def transcript_text(reply: dict) -> str:
     return text if isinstance(text, str) else ""
 
 
-def last_history_text(reply: dict) -> str:
-    """The newest entry's text from ``hex history --limit 1 --json``."""
+def last_history_text(reply: dict, since_ms: int = 0) -> Optional[str]:
+    """The newest entry's text from ``hex history --limit 1 --json``, or
+    ``None`` when that entry was recorded before ``since_ms`` (an earlier
+    dictation: since 3.6 Hex writes History a moment after the paste, and
+    ``hex history`` reads the file). An entry without ``timestamp_ms``
+    counts as new."""
     lists = (reply.get(key) for key in ("value", "entries", "history", "results", "dictations"))
     for entry in next((found for found in lists if isinstance(found, list)), []):
         if isinstance(entry, dict):
+            stamp = entry.get("timestamp_ms")
+            if isinstance(stamp, (int, float)) and not isinstance(stamp, bool) and stamp < since_ms:
+                return None
             for key in ("text", "final", "final_text", "transcript"):
                 if isinstance(entry.get(key), str):
                     return entry[key]
@@ -104,6 +117,7 @@ class HexDeck:
         self.phase = "idle"  # idle | recording | transcribing
         self.pressed_at = 0.0
         self.last_text = ""
+        self.started_ms = 0
         self.last_error = ""
         self.pill_hidden = False
         self.download_cancelled = False
@@ -277,6 +291,9 @@ class HexDeck:
         getattr(self, f"_job_{job}")(cli)
 
     def _job_start(self, cli: HexCli) -> None:
+        # History entries are stamped when they're recorded, so this
+        # dictation's is never older than this.
+        self.started_ms = int(time.time() * 1000)
         result = cli.dictation("start")
         if result.ok:
             self.phase = "recording"
@@ -321,7 +338,7 @@ class HexDeck:
         else:
             # Hex transcribes and pastes on its own from here.
             self.emit("transcribing")
-            threading.Thread(target=self._report_pasted, daemon=True).start()
+            threading.Thread(target=self._report_pasted, args=(self.started_ms,), daemon=True).start()
 
     def _finish_typed(self, result: HexResult) -> None:
         text = transcript_text(result.reply).strip()
@@ -339,8 +356,9 @@ class HexDeck:
         self.last_text = text
         self.emit("done", text=text, dropped=dropped)
 
-    def _report_pasted(self) -> None:
-        """Wait for Hex to finish, then show what it pasted."""
+    def _report_pasted(self, since_ms: int = 0) -> None:
+        """Wait for Hex to finish, then show what it pasted: the newest
+        History entry, once it is this dictation's."""
         cli = self.cli
         if cli is None:
             return
@@ -351,12 +369,20 @@ class HexDeck:
             if capture.get("state") == "idle" and not capture.get("pending_jobs"):
                 break
             time.sleep(0.4)
-        history = cli.history(1)
-        text = last_history_text(history.reply) if history.ok else ""
+        text: Optional[str] = None
+        for attempt in range(HISTORY_ATTEMPTS):
+            if attempt:
+                time.sleep(0.25)
+            history = cli.history(1)
+            if not history.ok:
+                break
+            text = last_history_text(history.reply, since_ms)
+            if text is not None:
+                break
         if text:
             self.last_text = text
         self._press_enter_after_paste()
-        self.emit("done", text=text)
+        self.emit("done", text=text or "")
 
     def _press_enter_after_paste(self) -> None:
         if not self.config["press_enter"]:
@@ -522,7 +548,8 @@ class HexDeck:
     def get_hex_settings(self) -> dict:
         """The Hex settings the panel shows, with the choices Hex offers for
         each (``hex settings list``); a Hex without the list answers one
-        key at a time, without choices."""
+        key at a time, without choices. A setting Hex lists as unavailable
+        here (``available: false``) stays ``None``, so the panel hides it."""
         cli = self._cli_or_raise()
         values: dict = dict.fromkeys(HEX_SETTINGS)
         choices: dict = {}
@@ -531,6 +558,8 @@ class HexDeck:
         if isinstance(entries, list) and entries:
             for entry in entries:
                 if not isinstance(entry, dict) or entry.get("key") not in values:
+                    continue
+                if entry.get("available") is False:
                     continue
                 values[entry["key"]] = entry.get("value")
                 found = setting_choices(entry)

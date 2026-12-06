@@ -24,8 +24,10 @@ CATALOG = [
     ("parakeet_v2", "Parakeet v2", ["en"], 729574912, False),
     ("parakeet_v3", "Parakeet v3", PARAKEET_V3_LANGUAGES, 739508576, False),
     ("orukeet", "Orukeet", PARAKEET_V3_LANGUAGES, 739508704, False),
+    ("fluid_speech_pro", "Fluid Speech Pro", PARAKEET_V3_LANGUAGES, 741819456, False),
     ("whisper_large_v3_turbo", "Whisper large-v3-turbo", ["*"], 886381824, False),
     ("qwen3_asr06_b", "Qwen3-ASR 0.6B", QWEN_LANGUAGES, 850423456, False),
+    ("qwen3_asr_1_7b", "Qwen3-ASR 1.7B", QWEN_LANGUAGES, 2185030624, False),
     ("qwencleo_asr_1_7b", "QwenCleo-ASR 1.7B", ["ar"], 2185030816, False),
     ("ivrit_whisper_large_v3_turbo", "ivrit.ai Whisper large-v3-turbo", ["he"], 886381536, False),
     ("sense_voice_small", "SenseVoice Small", ["zh", "yue", "en", "ja", "ko"], 252684608, False),
@@ -35,6 +37,7 @@ CATALOG = [
     ("nemotron_3_5_asr", "Nemotron 3.5 ASR", NEMOTRON, 751094240, True),
     ("gigaam_v3", "GigaAM v3", ["ru"], 273724832, False),
     ("nb_whisper_medium", "NB-Whisper Medium", ["no"], 539212484, False),
+    ("kb_whisper_medium", "KB-Whisper Medium", ["sv"], 539212484, False),
     ("granite_speech_5", "Granite Speech 5.0", GRANITE, 505663136, False),
 ]
 

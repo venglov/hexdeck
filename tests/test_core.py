@@ -214,6 +214,10 @@ def test_last_history_text():
     assert last_history_text({"entries": [{"text": "hi"}]}) == "hi"
     assert last_history_text({"value": [{"final": "yo"}]}) == "yo"
     assert last_history_text({}) == ""
+    # Hex 3.6's rows; one recorded before the dictation started is an older one.
+    row = {"entries": [{"id": 7, "timestamp_ms": 5000, "final_text": "new"}]}
+    assert last_history_text(row, since_ms=4000) == "new"
+    assert last_history_text(row, since_ms=6000) is None
 
 
 def fake_state(home):
@@ -328,6 +332,36 @@ def test_enter_follows_a_paste_when_asked(deck, home):
     assert deck.events[-1] == {"kind": "done", "text": "Hello from Hex.", "notify": True}
 
 
+def wait_for_done(deck, timeout=10.0):
+    deadline = time.monotonic() + timeout
+    while "done" not in kinds(deck):
+        assert time.monotonic() < deadline, kinds(deck)
+        time.sleep(0.05)
+
+
+def test_a_paste_reports_this_dictations_history_entry(deck, home):
+    deck.refresh_session()
+    deck._job_start(deck.cli)
+    deck._job_stop(deck.cli)  # reports in the background
+    wait_for_done(deck)
+    assert deck.events[-1]["text"] == "Pasted by Hex."
+    assert deck.last_text == "Pasted by Hex."
+
+
+def test_a_paste_never_reports_the_previous_dictation(deck, home, monkeypatch):
+    # Hex 3.6 writes History a moment after the paste; until this
+    # dictation's entry is there, the newest one is the last dictation's.
+    monkeypatch.setattr(core_module, "HISTORY_ATTEMPTS", 2)
+    deck.refresh_session()
+    write_fake_state(home, history_lag=True)
+    deck._job_start(deck.cli)
+    deck._job_stop(deck.cli)
+    wait_for_done(deck)
+    assert deck.events[-1] == {"kind": "done", "text": "", "notify": True}
+    assert deck.last_text == ""
+    assert sum(line.startswith("history ") for line in calls(home)) == 2
+
+
 def test_paste_again_uses_hex_or_the_keyboard(deck, home):
     deck.refresh_session()
     assert deck.paste_last()["ok"]
@@ -370,6 +404,20 @@ def test_hex_settings_come_with_hex_choices(deck, home):
     assert [c["value"] for c in answer["choices"]["recording_audio_behavior"]] == ["nothing", "duck", "mute"]
     assert deck.set_hex_setting("recording_audio_behavior", "duck")["ok"]
     assert not deck.set_hex_setting("history_retention", "forever")["ok"]
+    # Hex 3.6's text settings.
+    assert answer["settings"]["clean_up_what_i_say"] is True
+    assert [c["value"] for c in answer["choices"]["chinese_script"]] == \
+        ["simplified", "traditional_tw", "traditional_hk"]
+    assert deck.set_hex_setting("chinese_script", "traditional_tw")["ok"]
+    assert deck.set_hex_setting("clean_up_what_i_say", "off")["ok"]
+
+
+def test_a_setting_hex_lists_as_unavailable_is_hidden(deck, home):
+    deck.refresh_session()
+    write_fake_state(home, unavailable=["cjk_spacing"])
+    settings = deck.get_hex_settings()["settings"]
+    assert settings["cjk_spacing"] is None
+    assert settings["clean_up_what_i_say"] is True
 
 
 def test_vocabulary_round_trip(deck, home):
