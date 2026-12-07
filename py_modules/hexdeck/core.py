@@ -45,6 +45,11 @@ STATUS_MAX_AGE = 1.5
 # dictation's entry.
 HISTORY_ATTEMPTS = 6
 
+# How long a key HexDeck sends after Hex's paste (Enter, the space) waits.
+# Hex's paste returns once its Ctrl+V is sent, and the game reads the
+# clipboard after that, while HexDeck's keys take another path (uinput).
+PASTE_SETTLE = 0.15
+
 # Hex's settings the panel shows and changes; everything else stays Hex's.
 HEX_SETTINGS = (
     "dictation_hotkey", "sound_effects", "microphone", "avoid_bluetooth_microphone",
@@ -76,21 +81,27 @@ def transcript_text(reply: dict) -> str:
     return text if isinstance(text, str) else ""
 
 
-def last_history_text(reply: dict, since_ms: int = 0) -> Optional[str]:
-    """The newest entry's text from ``hex history --limit 1 --json``, or
-    ``None`` when that entry was recorded before ``since_ms`` (an earlier
-    dictation: since 3.6 Hex writes History a moment after the paste, and
-    ``hex history`` reads the file). An entry without ``timestamp_ms``
-    counts as new."""
+def last_history_entry(reply: dict, since_ms: int = 0) -> Optional[dict]:
+    """The newest entry from ``hex history --limit 1 --json`` (``{}`` when
+    there is none), or ``None`` when that entry was recorded before
+    ``since_ms`` (an earlier dictation: since 3.6 Hex writes History a
+    moment after the paste, and ``hex history`` reads the file). An entry
+    without ``timestamp_ms`` counts as new."""
     lists = (reply.get(key) for key in ("value", "entries", "history", "results", "dictations"))
     for entry in next((found for found in lists if isinstance(found, list)), []):
         if isinstance(entry, dict):
             stamp = entry.get("timestamp_ms")
             if isinstance(stamp, (int, float)) and not isinstance(stamp, bool) and stamp < since_ms:
                 return None
-            for key in ("text", "final", "final_text", "transcript"):
-                if isinstance(entry.get(key), str):
-                    return entry[key]
+            return entry
+    return {}
+
+
+def entry_text(entry: dict) -> str:
+    """The text a History entry says was inserted."""
+    for key in ("text", "final", "final_text", "transcript"):
+        if isinstance(entry.get(key), str):
+            return entry[key]
     return ""
 
 
@@ -348,8 +359,9 @@ class HexDeck:
         if not result.ok:
             self._fail(f"Transcription failed: {result.message}")
             return
+        typed = text + " " if self._wants_space(text) else text
         try:
-            dropped = self.keyboard.type(text, self.config["press_enter"])
+            dropped = self.keyboard.type(typed, self.config["press_enter"])
         except OSError as error:
             self._fail(f"Couldn't type the text: {error.strerror or error}")
             return
@@ -369,27 +381,49 @@ class HexDeck:
             if capture.get("state") == "idle" and not capture.get("pending_jobs"):
                 break
             time.sleep(0.4)
-        text: Optional[str] = None
+        entry: Optional[dict] = None
         for attempt in range(HISTORY_ATTEMPTS):
             if attempt:
                 time.sleep(0.25)
             history = cli.history(1)
             if not history.ok:
                 break
-            text = last_history_text(history.reply, since_ms)
-            if text is not None:
+            entry = last_history_entry(history.reply, since_ms)
+            if entry is not None:
                 break
+        entry = entry or {}
+        text = entry_text(entry)
         if text:
             self.last_text = text
+        # Hex records the entry only after its paste, so with no entry of
+        # this dictation's nothing is known to be in and no space follows;
+        # a "send" entry is one Hex already pressed Return after.
+        if entry.get("kind") != "send":
+            self._space_after_paste(text)
         self._press_enter_after_paste()
-        self.emit("done", text=text or "")
+        self.emit("done", text=text)
+
+    def _wants_space(self, text: str) -> bool:
+        """Whether a space goes after ``text``: asked for, Enter isn't sent
+        (that ends the message), and the text doesn't end in one already."""
+        return self.config["space_after"] and not self.config["press_enter"] \
+            and bool(text) and not text[-1].isspace()
+
+    def _space_after_paste(self, text: str) -> None:
+        if not self._wants_space(text):
+            return
+        try:
+            time.sleep(PASTE_SETTLE)
+            self.keyboard.type(" ")
+        except OSError as error:
+            self._fail(f"Couldn't add the space: {error.strerror or error}")
 
     def _press_enter_after_paste(self) -> None:
         if not self.config["press_enter"]:
             return
         try:
             # Give Hex's Ctrl+V a moment to land before Enter follows it.
-            time.sleep(0.15)
+            time.sleep(PASTE_SETTLE)
             self.keyboard.type("", True)
         except OSError as error:
             self._fail(f"Couldn't press Enter: {error.strerror or error}")
