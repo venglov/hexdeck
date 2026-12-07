@@ -27,7 +27,6 @@ const options = (choices: Choice[]) =>
 export function AudioTab({ data }: { data: Loaded }) {
   const { state, hexSettings, hexChoices, update, updateHex } = data;
   const { config, hex } = state;
-  const onOff = (value: boolean) => (value ? "on" : "off");
   const text = (key: string) => {
     const value = hexSettings[key];
     return typeof value === "string" ? value : undefined;
@@ -54,7 +53,7 @@ export function AudioTab({ data }: { data: Loaded }) {
               label="Avoid Bluetooth microphones"
               description="With System default, records from the built-in microphone so a Bluetooth headset keeps its sound quality"
               checked={hexSettings.avoid_bluetooth_microphone}
-              onChange={(value) => updateHex("avoid_bluetooth_microphone", onOff(value))}
+              onChange={(value) => updateHex("avoid_bluetooth_microphone", value)}
             />
           )}
           {hexChoices.recording_audio_behavior && (
@@ -72,7 +71,7 @@ export function AudioTab({ data }: { data: Loaded }) {
               label="Hex sounds"
               description="Tones when recording starts and stops"
               checked={hexSettings.sound_effects}
-              onChange={(value) => updateHex("sound_effects", onOff(value))}
+              onChange={(value) => updateHex("sound_effects", value)}
             />
           )}
         </>

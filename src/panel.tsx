@@ -12,8 +12,8 @@ import {
   takeOverHex,
   testDictation,
 } from "./api";
-import { Bar, COLORS, Keys, STYLES, openPage, pasteAgain, report, truncate } from "./common";
-import { Loaded, useHexDeck } from "./state";
+import { Bar, COLORS, ENDING_NOTES, Keys, STYLES, endingOptions, openPage, pasteAgain, report, truncate } from "./common";
+import { Loaded, typingWarning, useHexDeck } from "./state";
 import { Status, StatusAction, Tone, describe } from "./status";
 
 const TONE_COLORS: Record<Tone, string> = {
@@ -151,7 +151,7 @@ export function Panel() {
     );
   }
   const data = loading as Loaded;
-  const { state, models, selected, preparing, update, choose } = data;
+  const { state, models, selected, preparing, preparation, speak, update, choose } = data;
   const { config, hex, session } = state;
   const status = describe(state, models);
   const downloaded = models.filter((model) => model.installed || model.selected);
@@ -193,7 +193,9 @@ export function Panel() {
               label="Model"
               menuLabel="Downloaded models"
               disabled={!!preparing}
-              description={selected ? [selected.wait, languageSummary(selected)].filter(Boolean).join(" · ") : "None chosen yet"}
+              description={preparation
+                ? preparation.title
+                : selected ? [selected.wait, languageSummary(selected)].filter(Boolean).join(" · ") : "None chosen yet"}
               rgOptions={[
                 ...downloaded.map((model) => ({ data: model.id, label: model.name })),
                 { data: BROWSE, label: "Browse all models…" },
@@ -216,21 +218,25 @@ export function Panel() {
           <PanelSectionRow>
             <DropdownItem
               label="Insert text by"
-              description={config.output === "paste" ? "Any language" : "For games that ignore paste"}
+              description={config.output === "paste"
+                ? "Any language"
+                : typingWarning(speak) || "No accents or non-Latin scripts"}
               rgOptions={[
                 { data: "paste", label: "Pasting" },
-                { data: "type", label: "Typing" },
+                { data: "type", label: "Typing (A–Z only)" },
               ]}
               selectedOption={config.output}
               onChange={(option) => update("output", option.data)}
             />
           </PanelSectionRow>
           <PanelSectionRow>
-            <ToggleField
-              label="Press Enter after"
-              description="Sends a chat message straight away"
-              checked={config.press_enter}
-              onChange={(value) => update("press_enter", value)}
+            <DropdownItem
+              label="End with"
+              description={ENDING_NOTES[config.ending]}
+              rgOptions={endingOptions(config).filter((option) =>
+                option.data !== "custom" || config.ending_text || config.ending === "custom")}
+              selectedOption={config.ending}
+              onChange={(option) => update("ending", option.data)}
             />
           </PanelSectionRow>
           {usable && (

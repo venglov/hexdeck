@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Choice,
   HexModel,
+  languageName,
   Role,
   State,
   getHexSettings,
@@ -20,6 +21,18 @@ export type Guide = Record<string, [string, Role][]>;
 export const isPreparing = (model: HexModel, preparing: string | null | undefined) =>
   !!preparing && (preparing === model.id || preparing === model.name);
 
+/** What Hex is getting ready: the model, whether it only loads it (already downloaded) or downloads it, and what to call that. */
+export type Preparation = { model?: HexModel; name: string; loading: boolean; title: string };
+
+export const preparationOf = (state: State, models: HexModel[]): Preparation | null => {
+  const id = state.hex.model.preparing;
+  if (!id) return null;
+  const model = models.find((candidate) => isPreparing(candidate, id));
+  const name = model?.name ?? id;
+  const loading = state.hex.preparation === "loading";
+  return { model, name, loading, title: `${loading ? "Loading" : "Downloading"} ${name}…` };
+};
+
 /** The language to hand a model: the one you speak, where the model takes it. */
 export const languageFor = (model: HexModel, speak: string) =>
   model.language_mode === "choice" && model.language_choices.includes(speak) ? speak : "";
@@ -29,6 +42,18 @@ export const understands = (model: HexModel, speak: string) =>
   speak === "auto"
     ? model.language_mode === "automatic" || model.language_choices.includes("auto")
     : model.supported_languages.includes(speak);
+
+// Languages written in a script Typing can't produce: it types only what a
+// US keyboard can (A-Z, digits, ASCII punctuation; typer.to_typeable).
+const UNTYPEABLE = new Set([
+  "zh", "yue", "ja", "ko", "ar", "hi", "bn", "ru", "uk", "el", "th", "fa", "he", "bg", "mk",
+  "km", "ta", "ur", "ml", "te", "sr", "kn", "hy", "ne", "mn", "kk", "mr", "pa", "si", "ka",
+  "be", "tg", "sd", "gu", "am", "yi", "lo", "ps", "sa", "my", "bo", "as", "tt", "ba",
+]);
+
+/** A warning when Typing can't type the language you speak, else "". */
+export const typingWarning = (speak: string) =>
+  UNTYPEABLE.has(speak) ? `Typing can't type ${languageName(speak)}; use Pasting` : "";
 
 /**
  * Everything the panel and the settings page show: HexDeck's state (polled
@@ -95,10 +120,14 @@ export function useHexDeck() {
     refresh();
   };
 
-  const updateHex = async (key: string, value: string) => {
-    await report(() => setHexSetting(key, value), "", `Hex didn't accept ${key}`);
+  /** Change a Hex setting; a switch's true/false goes to Hex as on/off. */
+  const updateHex = async (key: string, value: string | boolean) => {
+    const setting = typeof value === "boolean" ? (value ? "on" : "off") : value;
+    await report(() => setHexSetting(key, setting), "", `Hex didn't accept ${key}`);
     reloadModels();
   };
+
+  const preparation = state ? preparationOf(state, models) : null;
 
   const selected = models.find((model) => model.selected) ?? models.find((model) => model.id === state?.hex.model.id);
   const saved = state?.hex.model.language ?? "";
@@ -122,7 +151,7 @@ export function useHexDeck() {
   };
 
   return {
-    state, models, guide, diskFree, hexSettings, hexChoices, selected, saved, speak, preparing,
+    state, models, guide, diskFree, hexSettings, hexChoices, selected, saved, speak, preparing, preparation,
     refresh, reloadModels, update, updateHex, choose, setSpeak,
   };
 }

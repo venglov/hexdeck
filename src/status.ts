@@ -1,5 +1,5 @@
 import { HexModel, State, installProgress, modelProgress } from "./api";
-import { isPreparing } from "./state";
+import { preparationOf } from "./state";
 
 export type Tone = "ok" | "recording" | "busy" | "off" | "warn" | "setup";
 
@@ -54,12 +54,17 @@ export function describe(state: State, models: HexModel[]): Status {
         : { tone: "busy", title: "Starting Hex…" };
     }
   }
-  const preparing = hex.model.preparing;
-  if (preparing) {
-    const model = models.find((candidate) => isPreparing(candidate, preparing));
+  const preparation = preparationOf(state, models);
+  if (preparation?.loading) {
     return {
-      tone: "busy", title: `Downloading ${model?.name ?? preparing}`,
-      ...modelProgress(model, hex.model.downloaded_bytes),
+      tone: "busy", title: preparation.title, progress: null,
+      detail: "Already downloaded. A big model takes up to 30 s to load.",
+    };
+  }
+  if (preparation) {
+    return {
+      tone: "busy", title: preparation.title,
+      ...modelProgress(preparation.model, hex.model.downloaded_bytes),
     };
   }
   if (hex.model.error) return { tone: "warn", title: "Model problem", detail: hex.model.error, action: "models" };

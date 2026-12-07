@@ -7,7 +7,7 @@ import time
 import pytest
 
 from hexdeck import core as core_module
-from hexdeck.core import HexDeck, last_history_text
+from hexdeck.core import HexDeck, entry_text, history_entries, pick_entry
 from hexdeck.hexcli import HexCli
 from hexdeck.service import HexService
 from hexdeck.session import Account, DisplayChoice
@@ -138,7 +138,7 @@ def test_a_tap_shorter_than_the_minimum_is_cancelled(deck, home):
 def test_type_mode_types_the_transcript(deck, home):
     deck.refresh_session()
     deck.set_config("output", "type")
-    deck.set_config("press_enter", True)
+    deck.set_config("ending", "enter")
     deck._on_combo("press")
     deck.pressed_at -= 1
     deck._on_combo("release")
@@ -210,10 +210,24 @@ def test_desktop_mode_never_starts_hex(deck, home, monkeypatch):
     assert not any(line.startswith("service") for line in calls(home))
 
 
-def test_last_history_text():
-    assert last_history_text({"entries": [{"text": "hi"}]}) == "hi"
-    assert last_history_text({"value": [{"final": "yo"}]}) == "yo"
-    assert last_history_text({}) == ""
+def test_history_entries_and_picks():
+    assert entry_text(history_entries({"entries": [{"text": "hi"}]})[0]) == "hi"
+    assert entry_text(history_entries({"value": ["junk", {"final": "yo"}]})[0]) == "yo"
+    assert history_entries({}) == []
+    # Hex 3.6's rows, newest first; one recorded before the dictation started
+    # is an older one, and the oldest one since is this dictation's.
+    rows = history_entries({"entries": [
+        {"id": 9, "timestamp_ms": 7000, "kind": "dictation", "final_text": "later"},
+        {"id": 8, "timestamp_ms": 5000, "kind": "send", "final_text": "new"},
+        {"id": 7, "timestamp_ms": 3000, "kind": "dictation", "final_text": "old"},
+    ]})
+    assert pick_entry(rows, since_ms=4000)["kind"] == "send"
+    assert entry_text(pick_entry(rows, since_ms=4000)) == "new"
+    # Claimed by the dictation before: the next one is this dictation's.
+    assert entry_text(pick_entry(rows, since_ms=4000, claimed={("id", 8)})) == "later"
+    assert pick_entry(rows, since_ms=8000) is None
+    # A Hex before 3.6 stamps nothing.
+    assert pick_entry([{"text": "hi"}], since_ms=0) is None
 
 
 def fake_state(home):
@@ -254,7 +268,7 @@ def test_models_come_with_hex_picker_facts(deck):
     models = {m["id"]: m for m in answer["models"]}
     assert models["parakeet_v3"]["description"].startswith("25 European languages")
     assert models["parakeet_v3"]["supported_languages"] == ["en", "de", "ru"]
-    assert models["whisper_large_v3_turbo"]["wait"] == "2 s wait"
+    assert models["whisper_large_v3_turbo"]["wait"] == "5–10 s wait"
     assert models["nemotron_3_5_asr"]["wait"] == "No wait"
     assert answer["language_names"]["de"] == "German"
     assert answer["recommendations"]["en"][0] == ["parakeet_unified_en", "recommended"]
@@ -322,22 +336,135 @@ def test_remove_model_leaves_other_apps_files_alone(deck, home):
 
 def test_enter_follows_a_paste_when_asked(deck, home):
     deck.refresh_session()
-    deck.set_config("press_enter", True)
+    deck.set_config("ending", "enter")
     deck._report_pasted()
     assert deck.keyboard.typed == [("", True)]
     assert deck.events[-1] == {"kind": "done", "text": "Hello from Hex.", "notify": True}
+
+
+def dictate(deck):
+    deck._job_start(deck.cli)
+    deck._job_stop(deck.cli)
+
+
+def wait_for_done(deck, timeout=10.0):
+    deadline = time.monotonic() + timeout
+    while "done" not in kinds(deck):
+        assert time.monotonic() < deadline, kinds(deck)
+        time.sleep(0.05)
+
+
+def test_a_paste_reports_this_dictations_history_entry(deck, home):
+    deck.refresh_session()
+    dictate(deck)  # reports in the background
+    wait_for_done(deck)
+    assert deck.events[-1]["text"] == "Pasted by Hex."
+    assert deck.last_text == "Pasted by Hex."
+
+
+def test_a_paste_never_reports_the_previous_dictation(deck, home, monkeypatch):
+    # Hex 3.6 writes History a moment after the paste; until this
+    # dictation's entry is there, the newest one is the last dictation's.
+    monkeypatch.setattr(core_module, "HISTORY_GRACE", 0.3)
+    monkeypatch.setattr(core_module, "HISTORY_POLL", 0.05)
+    deck.refresh_session()
+    deck.last_text = "An earlier one"
+    write_fake_state(home, history_lag=True)
+    dictate(deck)
+    wait_for_done(deck)
+    assert deck.events[-1] == {"kind": "done", "text": "", "notify": True}
+    # Not known: Paste again asks Hex for its last text instead.
+    assert deck.last_text == ""
+    assert sum(line.startswith("history ") for line in calls(home)) >= 2
+
+
+def test_pastes_are_reported_in_order_as_hex_records_them(deck, home, monkeypatch):
+    # Two dictations close together: the first's entry is matched (and its
+    # ending typed) while Hex is still busy with the second, which then
+    # gets the next entry, not the first's.
+    monkeypatch.setattr(core_module, "HISTORY_GRACE", 60.0)
+    deck.refresh_session()
+    write_fake_state(home, recording=True, history=[
+        {"id": 3, "timestamp_ms": 3000, "kind": "dictation", "final_text": "world"},
+        {"id": 2, "timestamp_ms": 2000, "kind": "dictation", "final_text": "hello"},
+        {"id": 1, "timestamp_ms": 0, "kind": "dictation", "final_text": "before"},
+    ])
+    started = time.monotonic()
+    deck._report_pasted(1000)
+    deck._report_pasted(1500)
+    assert time.monotonic() - started < 5  # didn't wait for Hex to be idle
+    assert [e["text"] for e in deck.events if e["kind"] == "done"] == ["hello", "world"]
+    assert deck.keyboard.typed == [(" ", False), (" ", False)]
+
+
+def test_a_space_follows_a_paste_once_hex_has_recorded_it(deck, home):
+    deck.refresh_session()
+    last_call_when_typed = []
+    record = deck.keyboard.type
+
+    def typing(text, press_enter=False):
+        last_call_when_typed.append(calls(home)[-1])
+        return record(text, press_enter)
+
+    deck.keyboard.type = typing
+    dictate(deck)
+    wait_for_done(deck)
+    assert deck.keyboard.typed == [(" ", False)]
+    # Only after History shows this dictation, which Hex writes after its paste.
+    assert last_call_when_typed == ["history --limit 5 DISPLAY=:1"]
+    assert deck.events[-1]["text"] == "Pasted by Hex."
+    assert deck.last_text == "Pasted by Hex."
+
+
+@pytest.mark.parametrize("config, hex_state", [
+    ({"ending": "enter"}, {}),               # Enter sends the message instead
+    ({"ending": "none"}, {}),
+    ({}, {"no_speech": True}),               # nothing was pasted
+    ({}, {"history_lag": True}),             # no sign the paste landed
+    ({}, {"transcript": "Hello there. "}),  # already ends with a space
+    ({}, {"sent": True}),                    # Hex pressed Return itself
+])
+def test_no_space_after_a_paste(deck, home, monkeypatch, config, hex_state):
+    monkeypatch.setattr(core_module, "HISTORY_GRACE", 0.3)
+    monkeypatch.setattr(core_module, "HISTORY_POLL", 0.05)
+    deck.refresh_session()
+    for key, value in config.items():
+        deck.set_config(key, value)
+    write_fake_state(home, **hex_state)
+    dictate(deck)
+    wait_for_done(deck)
+    assert (" ", False) not in deck.keyboard.typed
+    assert deck.keyboard.typed == ([("", True)] if config.get("ending") == "enter" else [])
+
+
+def test_type_mode_types_a_space_after_the_text(deck, home):
+    deck.refresh_session()
+    deck.set_config("output", "type")
+    dictate(deck)
+    assert deck.keyboard.typed == [("Hello from Hex. ", False)]
+    assert deck.last_text == deck.events[-1]["text"] == "Hello from Hex."
+    deck.set_config("ending", "none")
+    dictate(deck)
+    assert deck.keyboard.typed[-1] == ("Hello from Hex.", False)
+    deck.set_config("ending", "space")
+    write_fake_state(home, no_speech=True)
+    dictate(deck)
+    assert len(deck.keyboard.typed) == 2
+    assert deck.events[-1]["kind"] == "nothing"
 
 
 def test_paste_again_uses_hex_or_the_keyboard(deck, home):
     deck.refresh_session()
     assert deck.paste_last()["ok"]
     assert "paste-last DISPLAY=:1" in calls(home)
-    assert deck.keyboard.typed == []
+    # HexDeck hasn't seen a dictation yet: Hex's History says what it pasted.
+    assert deck.keyboard.typed == [(" ", False)]
+    deck.keyboard.typed.clear()
     deck.set_config("output", "type")
     assert not deck.paste_last()["ok"]  # nothing dictated yet
     deck.last_text = "Once more"
     assert deck.paste_last()["ok"]
-    assert deck.keyboard.typed == [("Once more", False)]
+    assert deck.keyboard.typed == [("Once more ", False)]  # with the ending
 
 
 def test_a_finished_download_is_announced(deck, home):
@@ -361,6 +488,64 @@ def test_a_cancelled_download_is_not_announced(deck, home):
     assert "model_ready" not in kinds(deck)
 
 
+def test_a_downloaded_model_is_loading_not_downloading(deck, home):
+    deck.refresh_session()
+    write_fake_state(home, slow_models=True)
+    (home / ".local" / "share" / "hex" / "models" / "whisper_large_v3_turbo.gguf").write_text("gguf")
+    answer = deck.select_model("whisper_large_v3_turbo")
+    assert answer["ok"] and not answer["downloading"]
+    assert "model use whisper_large_v3_turbo DISPLAY=:1" in calls(home)
+    state = deck.get_state()["hex"]
+    assert state["model"]["preparing"] == "whisper_large_v3_turbo"
+    assert state["preparation"] == "loading"
+    # Loaded: Hex uses it now.
+    write_fake_state(home, preparing=None, model="whisper_large_v3_turbo")
+    deck.refresh_status(force=True)
+    assert deck.get_state()["hex"]["preparation"] == ""
+    assert kinds(deck).count("model_ready") == 1
+
+
+def test_a_download_turns_to_loading_once_the_file_is_there(deck, home, monkeypatch):
+    deck.refresh_session()
+    write_fake_state(home, slow_models=True)
+    answer = deck.select_model("nemotron_3_5_asr")
+    assert answer["ok"] and answer["downloading"]
+    assert deck.get_state()["hex"]["preparation"] == "downloading"
+    checks = calls(home).count("model status nemotron_3_5_asr DISPLAY=:1")
+    # While the bytes grow, the download goes on: no need to look for the file.
+    for received in (1000, 2000):
+        write_fake_state(home, downloaded_bytes=received)
+        deck.refresh_status(force=True)
+        assert deck.preparation == "downloading"
+    assert calls(home).count("model status nemotron_3_5_asr DISPLAY=:1") == checks
+    # The bytes stand still (a stall, or Hex verifying the download), but
+    # the file was looked for a moment ago.
+    deck.refresh_status(force=True)
+    assert deck.get_state()["hex"]["preparation"] == "downloading"
+    assert calls(home).count("model status nemotron_3_5_asr DISPLAY=:1") == checks
+    monkeypatch.setattr(core_module, "DISK_CHECK_INTERVAL", 0.0)
+    (home / ".local" / "share" / "hex" / "models" / "nemotron_3_5_asr.gguf").write_text("gguf")
+    deck.refresh_status(force=True)
+    assert deck.get_state()["hex"]["preparation"] == "loading"
+    assert deck.cancel_model_download()["ok"]
+    deck.refresh_status(force=True)
+    assert deck.get_state()["hex"]["preparation"] == ""
+
+
+def test_a_failed_download_is_not_called_a_failed_load(deck, home, monkeypatch):
+    monkeypatch.setattr(core_module, "DISK_CHECK_INTERVAL", 0.0)
+    deck.refresh_session()
+    write_fake_state(home, slow_models=True)
+    deck.select_model("nemotron_3_5_asr")
+    # Downloaded, so it reads as loading, but Hex's check then fails it.
+    (home / ".local" / "share" / "hex" / "models" / "nemotron_3_5_asr.gguf").write_text("gguf")
+    deck.refresh_status(force=True)
+    assert deck.preparation == "loading"
+    write_fake_state(home, preparing=None, model_error="checksum mismatch")
+    deck.refresh_status(force=True)
+    assert deck.events[-1]["message"] == "Model download failed: checksum mismatch"
+
+
 def test_hex_settings_come_with_hex_choices(deck, home):
     deck.refresh_session()
     answer = deck.get_hex_settings()
@@ -370,6 +555,20 @@ def test_hex_settings_come_with_hex_choices(deck, home):
     assert [c["value"] for c in answer["choices"]["recording_audio_behavior"]] == ["nothing", "duck", "mute"]
     assert deck.set_hex_setting("recording_audio_behavior", "duck")["ok"]
     assert not deck.set_hex_setting("history_retention", "forever")["ok"]
+    # Hex 3.6's text settings.
+    assert answer["settings"]["clean_up_what_i_say"] is True
+    assert [c["value"] for c in answer["choices"]["chinese_script"]] == \
+        ["simplified", "traditional_tw", "traditional_hk"]
+    assert deck.set_hex_setting("chinese_script", "traditional_tw")["ok"]
+    assert deck.set_hex_setting("clean_up_what_i_say", "off")["ok"]
+
+
+def test_a_setting_hex_lists_as_unavailable_is_hidden(deck, home):
+    deck.refresh_session()
+    write_fake_state(home, unavailable=["cjk_spacing"])
+    settings = deck.get_hex_settings()["settings"]
+    assert settings["cjk_spacing"] is None
+    assert settings["clean_up_what_i_say"] is True
 
 
 def test_vocabulary_round_trip(deck, home):
@@ -391,3 +590,29 @@ def test_state_reports_memory_and_the_model_list_free_space(deck):
     assert deck.set_config("speak_language", "de")["value"] == "de"
     with pytest.raises(ValueError):
         deck.set_config("speak_language", "klingon")
+
+
+def test_a_custom_ending_follows_the_text(deck, home):
+    deck.refresh_session()
+    deck.set_config("ending", "custom")
+    deck.set_config("ending_text", ", ")
+    dictate(deck)
+    wait_for_done(deck)
+    assert deck.keyboard.typed == [(", ", False)]  # after Hex's paste
+    deck.set_config("output", "type")
+    dictate(deck)
+    assert deck.keyboard.typed[-1] == ("Hello from Hex., ", False)
+    deck.set_config("ending_text", "")
+    dictate(deck)
+    assert deck.keyboard.typed[-1] == ("Hello from Hex.", False)
+
+
+def test_paste_again_ends_like_a_dictation(deck, home):
+    deck.refresh_session()
+    deck.set_config("output", "type")
+    dictate(deck)
+    assert deck.paste_last()["ok"]
+    assert deck.keyboard.typed[-1] == ("Hello from Hex. ", False)
+    deck.set_config("ending", "enter")
+    assert deck.paste_last()["ok"]
+    assert deck.keyboard.typed[-1] == ("Hello from Hex.", True)

@@ -2,12 +2,17 @@ import { callable } from "@decky/api";
 
 export type Answer = { ok: boolean; error?: string; message?: string; [key: string]: unknown };
 
+export type Ending = "none" | "space" | "enter" | "custom";
+
 export type Config = {
   enabled: boolean;
   binding: string[];
   trigger_mode: "hold" | "toggle";
   output: "paste" | "type";
-  press_enter: boolean;
+  /** What follows the inserted text. */
+  ending: Ending;
+  /** The "custom" ending: what a US keyboard types (A–Z, digits, ASCII punctuation), as the virtual keyboard types it. */
+  ending_text: string;
   /** "" until chosen (the panel then follows Hex's saved language), "auto", or a language code. */
   speak_language: string;
   min_hold_ms: number;
@@ -42,6 +47,8 @@ export type State = {
     listener: string;
     capture: string;
     model: HexModelReport;
+    /** While model.preparing: "loading" a model already downloaded into memory, or "downloading" one. */
+    preparation?: "loading" | "downloading" | "";
     log: string;
     /** Bytes Hex holds in memory, when it says. */
     memory?: number | null;
@@ -77,8 +84,10 @@ export type HexModel = {
   supported_languages: string[];
   /** Hex's picker line for it; empty for a model Hex has none for (catalog.py). */
   description: string;
-  /** "No wait" / "Under 1 s wait" / "2 s wait" after 30 s of talking; null when unknown. */
+  /** The wait on a Steam Deck after 30 s of talking, HexDeck's estimate:
+   *  "No wait" / "Under 1 s wait" / "1 s wait" / "5–10 s wait"; null when unknown. */
   wait: string | null;
+  /** The high end of that wait in seconds, for sorting. */
   wait_seconds?: number | null;
   /** Whether the model reads Hex's vocabulary: prompt | bias | none, when Hex says. */
   vocabulary?: string;

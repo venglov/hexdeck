@@ -1,8 +1,8 @@
-import { Navigation, ProgressBar } from "@decky/ui";
+import { DialogButton, Focusable, Navigation, ProgressBar, TextField } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { Fragment } from "react";
 
-import { Answer, pasteLast } from "./api";
+import { Answer, Config, Ending, pasteLast } from "./api";
 
 export const toast = (body: string, title = "HexDeck") => toaster.toast({ title, body, duration: 3500 });
 
@@ -13,6 +13,21 @@ export const report = async (call: () => Promise<Answer>, done = "", failed = "T
   const answer = await call();
   const body = answer.ok ? done : answer.error || failed;
   if (body) toast(body);
+};
+
+/** The "End with" choices; Custom shows its text once there is one. */
+export const endingOptions = (config: Config) => [
+  { data: "none" as Ending, label: "Nothing" },
+  { data: "space" as Ending, label: "A space" },
+  { data: "enter" as Ending, label: "Enter" },
+  { data: "custom" as Ending, label: config.ending_text ? `Custom: “${config.ending_text}”` : "Custom text" },
+];
+
+export const ENDING_NOTES: Record<Ending, string> = {
+  none: "The text only",
+  space: "So the next dictation doesn't run into this one",
+  enter: "Sends a chat message straight away",
+  custom: "Your own text after each dictation",
 };
 
 /** Insert the last dictation again. */
@@ -67,5 +82,31 @@ export function Bar({ progress }: { progress: number | null }) {
     <div style={{ width: "100%", padding: "6px 0 2px", boxSizing: "border-box" }}>
       <ProgressBar nProgress={progress ?? undefined} indeterminate={progress === null} />
     </div>
+  );
+}
+
+/** A text field with a button beside it; Enter in the field presses the button too. */
+export function InputRow({ value, placeholder, button, disabled, onChange, onSubmit }: {
+  value: string;
+  placeholder: string;
+  button: string;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <Focusable flow-children="horizontal" style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <TextField
+          value={value}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Enter") onSubmit(); }}
+        />
+      </div>
+      <DialogButton style={{ width: "auto", minWidth: "90px", flex: "none" }} disabled={disabled} onClick={onSubmit}>
+        {button}
+      </DialogButton>
+    </Focusable>
   );
 }

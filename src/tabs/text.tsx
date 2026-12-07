@@ -1,67 +1,91 @@
-import { ButtonItem, DialogButton, DropdownItem, Field, Focusable, TextField, ToggleField } from "@decky/ui";
-import { useCallback, useEffect, useState } from "react";
+import { ButtonItem, DropdownItem, Field, ToggleField } from "@decky/ui";
+import { useEffect, useState } from "react";
 
-import { addVocabulary, getVocabulary, removeVocabulary } from "../api";
-import { pasteAgain, report, truncate } from "../common";
-import { Loaded } from "../state";
+import { setConfig } from "../api";
+import { ENDING_NOTES, InputRow, endingOptions, pasteAgain, truncate } from "../common";
+import { Loaded, typingWarning } from "../state";
+import { Vocabulary } from "./vocabulary";
 
-/** Names and terms Hex should recognize: character names, places, game jargon. */
-function Vocabulary({ data }: { data: Loaded }) {
-  const [terms, setTerms] = useState<string[] | null>(null);
-  const [draft, setDraft] = useState("");
-  const [problem, setProblem] = useState("");
+/** How Hex writes Chinese (`chinese_script`), by its setting values. */
+const SCRIPT_LABELS: Record<string, string> = {
+  simplified: "Simplified",
+  traditional_tw: "Traditional (Taiwan)",
+  traditional_hk: "Traditional (Hong Kong)",
+};
 
-  const load = useCallback(async () => {
-    const answer = await getVocabulary();
-    if (answer.ok) setTerms(answer.terms);
-    else setProblem(answer.error ?? "Hex didn't list its vocabulary");
-  }, []);
-  useEffect(() => { load(); }, [load]);
-
-  const add = async () => {
-    const term = draft.trim();
-    if (!term) return setProblem("Type a word or a name first");
-    const answer = await addVocabulary(term);
-    if (!answer.ok) return setProblem(answer.error ?? "Hex didn't take that term");
-    setDraft("");
-    setProblem("");
-    load();
-  };
-
-  const remove = async (term: string) => {
-    await report(() => removeVocabulary(term), "", `Couldn't remove ${term}`);
-    load();
-  };
-
-  const reads = data.selected?.vocabulary;
-  const note = !data.selected || !reads ? "Names and terms for Hex to recognize. Not every model reads them."
-    : reads === "none" ? `${data.selected.name} doesn't read the vocabulary; a model marked "Reads your vocabulary" does.`
-      : `${data.selected.name} reads these names and terms.`;
+/** Hex's own text settings, shown when the running Hex lists them. */
+function HexText({ data }: { data: Loaded }) {
+  const { hexSettings, hexChoices, updateHex, speak, saved } = data;
+  const chinese = ["zh", "yue"].includes(speak) || ["zh", "yue"].includes(saved);
+  const script = typeof hexSettings.chinese_script === "string" ? hexSettings.chinese_script : undefined;
 
   return (
     <>
-      <Field label="Vocabulary" description={problem || note} childrenLayout="below" childrenContainerWidth="max">
-        <Focusable flow-children="horizontal" style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <TextField
-              value={draft}
-              placeholder="Novigrad"
-              onChange={(event) => { setDraft(event.target.value); setProblem(""); }}
-            />
-          </div>
-          <DialogButton style={{ width: "auto", minWidth: "90px", flex: "none" }} onClick={add}>Add</DialogButton>
-        </Focusable>
-      </Field>
-      {(terms ?? []).map((term) => (
-        <ButtonItem key={term} label={term} onClick={() => remove(term)}>Remove</ButtonItem>
-      ))}
+      {typeof hexSettings.clean_up_what_i_say === "boolean" && (
+        <ToggleField
+          label="Clean up what I say"
+          description="English only: takes out ums, repeats and corrections, and writes numbers, emails and links as text"
+          checked={hexSettings.clean_up_what_i_say}
+          onChange={(value) => updateHex("clean_up_what_i_say", value)}
+        />
+      )}
+      {chinese && hexChoices.chinese_script && (
+        <DropdownItem
+          label="Chinese characters"
+          rgOptions={hexChoices.chinese_script.map(({ value, label }) => ({ data: value, label: SCRIPT_LABELS[value] ?? label }))}
+          selectedOption={script}
+          strDefaultLabel={script ? SCRIPT_LABELS[script] ?? script : "Simplified"}
+          onChange={(option) => updateHex("chinese_script", option.data)}
+        />
+      )}
+      {chinese && typeof hexSettings.cjk_spacing === "boolean" && (
+        <ToggleField
+          label="Space around English words"
+          description="Puts a space between Chinese characters and English words or numbers"
+          checked={hexSettings.cjk_spacing}
+          onChange={(value) => updateHex("cjk_spacing", value)}
+        />
+      )}
     </>
+  );
+}
+
+/** The "custom" ending's text, saved with Save or Enter. */
+function EndingText({ data }: { data: Loaded }) {
+  const { state, refresh } = data;
+  const saved = state.config.ending_text;
+  const [draft, setDraft] = useState(saved);
+  const [problem, setProblem] = useState("");
+  useEffect(() => setDraft(saved), [saved]);
+
+  const save = async () => {
+    const answer = await setConfig("ending_text", draft);
+    setProblem(answer.ok ? "" : answer.error ?? "Couldn't save the ending");
+    refresh();
+  };
+
+  return (
+    <Field
+      label="Custom ending"
+      description={problem || "Typed after each dictation, like “, ” or “ - ”. A–Z, digits and punctuation only."}
+      childrenLayout="below"
+      childrenContainerWidth="max"
+    >
+      <InputRow
+        value={draft}
+        placeholder=", "
+        button="Save"
+        disabled={draft === saved}
+        onChange={(value) => { setDraft(value); setProblem(""); }}
+        onSubmit={save}
+      />
+    </Field>
   );
 }
 
 /** Where the text goes once it's heard. */
 export function TextTab({ data }: { data: Loaded }) {
-  const { state, update } = data;
+  const { state, speak, update } = data;
   const { config } = state;
 
   return (
@@ -70,20 +94,29 @@ export function TextTab({ data }: { data: Loaded }) {
         label="Insert text by"
         description={config.output === "paste"
           ? "Hex pastes the text, in any language"
-          : "Types on a virtual US keyboard, for games that ignore paste. Accents are dropped."}
+          : [
+            "Types on a virtual US keyboard, for games that ignore paste. Only A–Z, digits and punctuation:"
+              + " accents are dropped (é → e), other scripts like Cyrillic or Chinese are skipped.",
+            typingWarning(speak),
+          ].filter(Boolean).join(" ")}
         rgOptions={[
-          { data: "paste", label: "Pasting (Hex)" },
-          { data: "type", label: "Typing (US keyboard)" },
+          { data: "paste", label: "Pasting (any language)" },
+          { data: "type", label: "Typing (A–Z only)" },
         ]}
         selectedOption={config.output}
         onChange={(option) => update("output", option.data)}
       />
-      <ToggleField
-        label="Press Enter after"
-        description="Sends a chat message straight away. A line break in what you said never presses Enter."
-        checked={config.press_enter}
-        onChange={(value) => update("press_enter", value)}
+      <DropdownItem
+        label="End with"
+        description={config.ending === "enter"
+          ? `${ENDING_NOTES.enter}. A line break in what you said never presses Enter.`
+          : ENDING_NOTES[config.ending]}
+        rgOptions={endingOptions(config)}
+        selectedOption={config.ending}
+        onChange={(option) => update("ending", option.data)}
       />
+      {config.ending === "custom" && <EndingText data={data} />}
+      {state.hex.running && <HexText data={data} />}
       {state.hex.running && (
         <ButtonItem
           label="Last dictation"

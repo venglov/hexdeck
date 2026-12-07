@@ -46,7 +46,12 @@ def load():
                  "settings": {"indicator_position": "top", "sound_effects": True,
                               "dictation_hotkey": "option+space",
                               "microphone": "system-default", "avoid_bluetooth_microphone": True,
-                              "recording_audio_behavior": "nothing"}}
+                              "recording_audio_behavior": "nothing",
+                              "clean_up_what_i_say": True, "chinese_script": "simplified",
+                              "cjk_spacing": True},
+                 # Newest first, as `hex history` lists it.
+                 "history": [{"id": 1, "timestamp_ms": 0, "kind": "dictation",
+                              "final_text": "Hello from Hex."}]}
         install_file("parakeet_v3")
         save(state)
         return state
@@ -66,9 +71,9 @@ def running():
         return False
 
 
-def reply(code, **fields):
+def reply(exit_code, **fields):
     print(json.dumps({"version": 4, **fields}))
-    sys.exit(code)
+    sys.exit(exit_code)
 
 
 args = [a for a in sys.argv[1:] if a != "--json"]
@@ -113,7 +118,8 @@ if args == ["status"]:
     reply(0, status="status", listener={"running": True, "status": "Listening"},
           capture={"state": "recording" if state["recording"] else "idle", "pending_jobs": 0},
           model={"id": state["model"], "name": state["model"], "language": state.get("language", "en"),
-                 "installed": True, "preparing": state.get("preparing"), "downloaded_bytes": 0},
+                 "installed": True, "preparing": state.get("preparing"),
+                 "downloaded_bytes": state.get("downloaded_bytes", 0), "error": state.get("model_error")},
           memory_footprint_bytes=412000000, update="current")
 if args == ["quit", "--force"]:
     os.unlink(pid_path)
@@ -135,7 +141,19 @@ if args[:1] == ["dictation"]:
         if "--print" in args:
             if not was:
                 reply(1, status="error", code="not-recording", message="Nothing is recording")
-            reply(0, status="transcript", text="Hello from Hex.")
+            if state.get("no_speech"):
+                reply(4, status="error", code="no-speech", message="no speech was recorded; nothing to print")
+            reply(0, status="transcript", text=state.get("transcript", "Hello from Hex."))
+        # Hex records the dictation in History once it has pasted it; with
+        # `history_lag` the entry isn't on disk yet when HexDeck reads it,
+        # and with `no_speech` nothing is pasted or recorded. `sent` is Hex
+        # pressing Return after the paste itself (YOLO send).
+        if was and not state.get("history_lag") and not state.get("no_speech"):
+            history = state.setdefault("history", [])
+            history.insert(0, {"id": len(history) + 1, "timestamp_ms": int(time.time() * 1000),
+                               "kind": "send" if state.get("sent") else "dictation",
+                               "final_text": state.get("transcript", "Pasted by Hex.")})
+            save(state)
         reply(0, status="done", message="Transcribing", changed=True)
 if args[:2] == ["model", "list"]:
     reply(0, status="models", models=[
@@ -144,6 +162,16 @@ if args[:2] == ["model", "list"]:
          "streams": streams, "source": "hex" if os.path.exists(model_path(model_id)) else "download"}
         for model_id, name, languages, size, streams in CATALOG
     ] + state.get("extra_models", []))
+if args[:2] in (["model", "use"], ["model", "install"]) and state.get("slow_models"):
+    # As Hex does with a big model: the reply comes before it is ready, and
+    # `hex status` reports it in `model.preparing` until then. `model use`
+    # loads the file on disk (no bytes to download); `model install`
+    # downloads first.
+    state["preparing"], state["downloaded_bytes"] = args[2], 0
+    save(state)
+    if args[1] == "use":
+        reply(0, status="done", message=f"Loading {args[2]}; `hex status` shows when it's ready", changed=True)
+    reply(0, status="done", message=f"Downloading {args[2]}; Hex switches to it once it's ready", changed=True)
 if args[:2] in (["model", "use"], ["model", "install"]):
     state["model"] = args[2]
     if "--language" in args:
@@ -154,14 +182,17 @@ if args[:2] in (["model", "use"], ["model", "install"]):
     reply(0, status="done", message=f"Using {args[2]}", changed=True)
 if args == ["settings", "list"]:
     choices = {"microphone": ["system-default", "Steam Deck Microphone", {"value": "USB Headset", "label": "USB Headset"}],
-               "recording_audio_behavior": ["nothing", "duck", "mute"]}
+               "recording_audio_behavior": ["nothing", "duck", "mute"],
+               "chinese_script": ["simplified", "traditional_tw", "traditional_hk"]}
+    unavailable = state.get("unavailable", [])
     reply(0, status="settings", settings=[
-        {"key": key, "value": value, **({"choices": choices[key]} if key in choices else {})}
+        {"key": key, "value": value, "available": key not in unavailable,
+         **({"choices": choices[key]} if key in choices else {})}
         for key, value in state["settings"].items()])
 if args == ["paste-last"]:
     reply(0, status="done", message="Pasted", changed=True)
 if args[:2] == ["model", "cancel"]:
-    state["preparing"] = None
+    state["preparing"], state["downloaded_bytes"] = None, 0
     save(state)
     reply(0, status="done", message="Cancelled", changed=True)
 if args == ["vocabulary", "list"]:
@@ -185,5 +216,7 @@ if args[:2] == ["settings", "set"]:
     save(state)
     reply(0, status="done", message="Saved", changed=True)
 if args[:1] == ["history"]:
-    reply(0, status="history", entries=[{"text": "Hello from Hex."}])
+    limit = int(args[args.index("--limit") + 1]) if "--limit" in args else 20
+    reply(0, status="history", version=1, retention="forever",
+          entries=state.get("history", [])[:limit], truncated=False)
 reply(2, status="error", code="usage", message="unknown command " + " ".join(args))

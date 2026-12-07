@@ -30,13 +30,25 @@ function languageNote(model: HexModel): string {
   }
 }
 
-/** In use / Use / Download / progress: the state at a model's right edge. `received`: bytes so far while it downloads. */
-function StateLabel({ model, received }: { model: HexModel; received?: number }) {
+/**
+ * In use / Use / Download / progress: the state at a model's right edge.
+ * `received`: bytes so far while it downloads; `loading`: Hex is loading it
+ * (already downloaded) into memory.
+ */
+function StateLabel({ model, received, loading }: { model: HexModel; received?: number; loading?: boolean }) {
+  if (loading) {
+    return (
+      <div>
+        <div style={{ fontSize: "12px", color: COLORS.accent }}>Loading, up to 30 s</div>
+        <Bar progress={null} />
+      </div>
+    );
+  }
   if (received !== undefined) {
     const { progress, detail } = modelProgress(model, received);
     return (
       <div>
-        <div style={{ fontSize: "12px", color: COLORS.accent }}>{detail} · A cancels</div>
+        <div style={{ fontSize: "12px", color: COLORS.accent }}>{detail}</div>
         <Bar progress={progress} />
       </div>
     );
@@ -83,7 +95,7 @@ function ModelDetails({ model, speak, primary, onDelete, closeModal }: {
       <div style={{ fontSize: "20px", fontWeight: 600, marginBottom: "6px" }}>{model.name}</div>
       {model.description && <div style={{ marginBottom: "6px" }}>{model.description}</div>}
       <div style={{ color: COLORS.muted, fontSize: "13px", marginBottom: "14px" }}>
-        {[model.wait && `${model.wait} after 30 s of talking`, model.size,
+        {[model.wait && `${model.wait} on the Deck after 30 s of talking`, model.size,
           model.selected ? "in use" : model.installed ? "downloaded" : "not downloaded"].filter(Boolean).join(" · ")}
       </div>
       <div style={{ fontWeight: 600, marginBottom: "4px" }}>Languages ({languages.length})</div>
@@ -122,7 +134,7 @@ function ModelDetails({ model, speak, primary, onDelete, closeModal }: {
  * away. One row is one model: A uses or downloads it, X deletes it, Y opens its details.
  */
 export function ModelsTab({ data }: { data: Loaded }) {
-  const { state, models, guide, diskFree, speak, preparing, choose, setSpeak, reloadModels } = data;
+  const { state, models, guide, diskFree, speak, preparing, preparation, choose, setSpeak, reloadModels } = data;
   const [showOthers, setShowOthers] = useState(false);
 
   if (!state.hex.running) {
@@ -135,7 +147,9 @@ export function ModelsTab({ data }: { data: Loaded }) {
     const model = models.find((candidate) => candidate.id === id);
     return model ? [{ model, role }] : [];
   });
+  /** Hex is downloading this model, or loading it (`loading`). */
   const downloading = (model: HexModel) => isPreparing(model, preparing);
+  const loading = !!preparation?.loading;
   const order = (a: HexModel, b: HexModel) =>
     Number(b.selected) - Number(a.selected) || Number(b.installed) - Number(a.installed)
     || (a.wait_seconds ?? 99) - (b.wait_seconds ?? 99);
@@ -169,9 +183,12 @@ export function ModelsTab({ data }: { data: Loaded }) {
 
   const primary = (model: HexModel): Action | undefined => {
     if (downloading(model)) {
-      return { label: "Cancel download", run: async () => { await cancelModelDownload(); reloadModels(); } };
+      return { label: loading ? "Cancel loading" : "Cancel download", run: async () => { await cancelModelDownload(); reloadModels(); } };
     }
     if (model.selected) return undefined;
+    if (preparation?.loading) {
+      return { label: "Wait for the model to load", run: () => toast(`${preparation.name} is still loading. Try again when it's ready.`) };
+    }
     if (preparing) return { label: "Wait for the download", run: () => toast("One download at a time. Cancel the one running to start another.") };
     return { label: model.installed ? `Use ${model.name}` : `Download ${model.size}`, run: () => choose(model) };
   };
@@ -202,7 +219,11 @@ export function ModelsTab({ data }: { data: Loaded }) {
   };
 
   const stateLabel = (model: HexModel) => (
-    <StateLabel model={model} received={downloading(model) ? state.hex.model.downloaded_bytes ?? 0 : undefined} />
+    <StateLabel
+      model={model}
+      loading={downloading(model) && loading}
+      received={downloading(model) ? state.hex.model.downloaded_bytes ?? 0 : undefined}
+    />
   );
 
   const card = ({ model, role }: { model: HexModel; role: Role }, index: number) => (

@@ -15,7 +15,7 @@ function onHexEvent(event: HexEvent) {
       break;
     case "done":
       toast(event.text ? truncate(event.text) : "Done");
-      if (event.dropped) toast(`${event.dropped} characters couldn't be typed on a US keyboard`);
+      if (event.dropped) toast(`Typing skipped ${event.dropped} characters (A–Z only). Pasting takes any language.`);
       break;
     case "nothing":
       toast(event.message || "No speech heard");

@@ -17,6 +17,7 @@ from typing import Any
 
 from .controller import normalize_binding
 from .languages import AUTO, LANGUAGE_NAMES
+from .typer import to_typeable
 
 logger = logging.getLogger("hexdeck.config")
 
@@ -31,8 +32,13 @@ DEFAULTS: dict[str, Any] = {
     # "type": HexDeck types the transcript on a virtual US keyboard, for
     # games that ignore paste.
     "output": "paste",
-    # Press Enter once the text is in, whichever way it got there.
-    "press_enter": False,
+    # What follows the inserted text, whichever way it got there: "space"
+    # (so the next dictation into the same field doesn't run into it; Hex
+    # adds none on X11), "enter" (sends a chat message), "custom"
+    # (``ending_text``) or "none".
+    "ending": "space",
+    # The "custom" ending, typed on the virtual keyboard: A-Z only.
+    "ending_text": "",
     # The language the player speaks ("auto": whichever, detect it), which
     # orders the model list and goes to a model that takes a language.
     # Empty until chosen, which the panel treats as "auto".
@@ -54,7 +60,9 @@ DEFAULTS: dict[str, Any] = {
 CHOICES = {
     "trigger_mode": ("hold", "toggle"),
     "output": ("paste", "type"),
+    "ending": ("none", "space", "enter", "custom"),
 }
+ENDING_TEXT_LIMIT = 40
 SPEAK_LANGUAGES = ("", AUTO, *LANGUAGE_NAMES)
 DISPLAY = re.compile(r"auto|:[0-9]+")
 
@@ -87,6 +95,12 @@ def validate(key: str, value: Any) -> Any:
         if value not in SPEAK_LANGUAGES:
             raise ValueError("speak_language must be auto or one of Hex's language codes")
         return value
+    if key == "ending_text":
+        if not isinstance(value, str) or len(value) > ENDING_TEXT_LIMIT:
+            raise ValueError(f"ending_text must be text of at most {ENDING_TEXT_LIMIT} characters")
+        if to_typeable(value) != (value, 0):
+            raise ValueError("The ending can only use what a US keyboard types: A-Z, digits and punctuation")
+        return value
     if key == "hex_path":
         if not isinstance(value, str):
             raise ValueError("hex_path must be a path")
@@ -96,6 +110,17 @@ def validate(key: str, value: Any) -> Any:
             raise ValueError("saved_indicator_position must be a string")
         return value
     raise ValueError(f"Unknown setting: {key}")  # pragma: no cover
+
+
+def migrate(saved: dict) -> dict:
+    """Saved settings from before ``ending``: 0.4's ``press_enter`` on
+    becomes the "enter" ending; off leaves the default."""
+    if "press_enter" not in saved:
+        return saved
+    saved = dict(saved)
+    if saved.pop("press_enter") is True:
+        saved.setdefault("ending", "enter")
+    return saved
 
 
 class Config:
@@ -115,6 +140,7 @@ class Config:
             return
         if not isinstance(saved, dict):
             return
+        saved = migrate(saved)
         for key, value in saved.items():
             try:
                 self.values[key] = validate(key, value)
