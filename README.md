@@ -16,7 +16,8 @@ way, offers the one button that fixes it (*Install Hex*, *Choose a model*,
 - **Dictation** on or off (off stops Hex and frees its memory);
 - **Model**, to switch between the models you've downloaded, and its
   **Language** where the model takes one;
-- **Insert text by** *Pasting* or *Typing*, and **Press Enter after**;
+- **Insert text by** *Pasting* (any language) or *Typing* (A–Z only, for
+  games that ignore paste), and **Press Enter after**;
 - **Try it** (a four-second test) and **Paste again** (inserts the last
   dictation once more if it missed the field).
 
@@ -90,9 +91,12 @@ used as is, with its settings and models.
   so it works whatever Steam Input layout the game uses. Games still see the
   buttons, which is why the default uses the back grips.
 - **Typing mode** asks Hex for the transcript (`hex dictation stop --print`)
-  and types it on a virtual uinput keyboard the plugin creates. Only
-  characters on a US keyboard can be typed; accents are stripped and other
-  characters skipped. A newline in a transcript never presses Enter.
+  and types it on a virtual uinput keyboard the plugin creates. It can type
+  only what a US keyboard can: A–Z, digits and ASCII punctuation. Accents
+  are dropped (é → e) and other scripts, such as Cyrillic or Chinese, are
+  skipped, so use Pasting for those languages; HexDeck warns when the
+  language you speak can't be typed. A newline in a transcript never
+  presses Enter.
 - **Desktop Mode:** HexDeck never starts a Hex of its own there; the
   binding still drives your desktop Hex if it's running.
 - While HexDeck runs Hex in Game Mode it hides Hex's recording pill (Steam
@@ -107,7 +111,8 @@ Hex's own settings (model, language, sounds, shortcut) live in Hex's
 - **Status says "Hex was already running"**: a Hex started outside HexDeck
   answers (for example your desktop Hex's systemd unit). HexDeck uses it; if
   text doesn't reach games, select **Run Hex for Game Mode**.
-- **Nothing is pasted in a game**: try **Insert text by → Typing**, or pick
+- **Nothing is pasted in a game**: try **Insert text by → Typing** (A–Z
+  only), or pick
   the display under **All settings → Help → Game display**.
 - **Logs**: Hex's output is in the path shown on the Help tab (`hex-service.log`
   in Decky's log folder for HexDeck); the plugin logs to Decky's plugin log.

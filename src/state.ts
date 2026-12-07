@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Choice,
   HexModel,
+  languageName,
   Role,
   State,
   getHexSettings,
@@ -29,6 +30,18 @@ export const understands = (model: HexModel, speak: string) =>
   speak === "auto"
     ? model.language_mode === "automatic" || model.language_choices.includes("auto")
     : model.supported_languages.includes(speak);
+
+// Languages written in a script Typing can't produce: it types only what a
+// US keyboard can (A-Z, digits, ASCII punctuation; typer.to_typeable).
+const UNTYPEABLE = new Set([
+  "zh", "yue", "ja", "ko", "ar", "hi", "bn", "ru", "uk", "el", "th", "fa", "he", "bg", "mk",
+  "km", "ta", "ur", "ml", "te", "sr", "kn", "hy", "ne", "mn", "kk", "mr", "pa", "si", "ka",
+  "be", "tg", "sd", "gu", "am", "yi", "lo", "ps", "sa", "my", "bo", "as", "tt", "ba",
+]);
+
+/** A warning when Typing can't type the language you speak, else "". */
+export const typingWarning = (speak: string) =>
+  UNTYPEABLE.has(speak) ? `Typing can't type ${languageName(speak)}; use Pasting` : "";
 
 /**
  * Everything the panel and the settings page show: HexDeck's state (polled

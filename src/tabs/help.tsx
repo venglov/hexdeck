@@ -29,7 +29,7 @@ export function HelpTab({ data }: { data: Loaded }) {
       <Field label="Status" description={[status.title, status.detail, state.last_error].filter(Boolean).join(" · ")} />
       <Field
         label="Text doesn't reach the game?"
-        description="Try Insert text by → Typing on the Text tab. If Hex was already running when Game Mode started, run it for Game Mode below. As a last resort pick the game display by hand."
+        description="Try Insert text by → Typing on the Text tab (A–Z only: no accents or other scripts). If Hex was already running when Game Mode started, run it for Game Mode below. As a last resort pick the game display by hand."
       />
       {!hex.installed && install.state !== "running" && (
         <ButtonItem
