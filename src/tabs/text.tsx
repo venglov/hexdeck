@@ -66,8 +66,8 @@ export function TextTab({ data }: { data: Loaded }) {
             typingWarning(speak),
           ].filter(Boolean).join(" ")}
         rgOptions={[
-          { data: "paste", label: "Pasting (Hex, any language)" },
-          { data: "type", label: "Typing (US keyboard, A–Z only)" },
+          { data: "paste", label: "Pasting (any language)" },
+          { data: "type", label: "Typing (A–Z only)" },
         ]}
         selectedOption={config.output}
         onChange={(option) => update("output", option.data)}
