@@ -83,7 +83,7 @@ function ModelDetails({ model, speak, primary, onDelete, closeModal }: {
       <div style={{ fontSize: "20px", fontWeight: 600, marginBottom: "6px" }}>{model.name}</div>
       {model.description && <div style={{ marginBottom: "6px" }}>{model.description}</div>}
       <div style={{ color: COLORS.muted, fontSize: "13px", marginBottom: "14px" }}>
-        {[model.wait && `${model.wait} after 30 s of talking`, model.size,
+        {[model.wait && `${model.wait} on the Deck after 30 s of talking`, model.size,
           model.selected ? "in use" : model.installed ? "downloaded" : "not downloaded"].filter(Boolean).join(" · ")}
       </div>
       <div style={{ fontWeight: 600, marginBottom: "4px" }}>Languages ({languages.length})</div>

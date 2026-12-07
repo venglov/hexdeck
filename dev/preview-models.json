@@ -37,8 +37,8 @@
     "en"
    ],
    "description": "The English model before Parakeet Unified",
-   "wait": "Under 1 s wait",
-   "wait_seconds": 0.5454545454545454
+   "wait": "1 s wait",
+   "wait_seconds": 1.2
   },
   {
    "id": "parakeet_v3",
@@ -105,8 +105,8 @@
     "sl"
    ],
    "description": "25 European languages, and it hears which one you speak",
-   "wait": "Under 1 s wait",
-   "wait_seconds": 0.9090909090909091
+   "wait": "1\u20132 s wait",
+   "wait_seconds": 2.0
   },
   {
    "id": "orukeet",
@@ -173,8 +173,8 @@
     "sl"
    ],
    "description": "A Parakeet v3 fine-tune, a bit more accurate in 20 of its 25 languages",
-   "wait": "Under 1 s wait",
-   "wait_seconds": 0.9090909090909091
+   "wait": "1\u20132 s wait",
+   "wait_seconds": 2.0
   },
   {
    "id": "fluid_speech_pro",
@@ -241,8 +241,8 @@
     "sl"
    ],
    "description": "A Parakeet v3 retrain with fewer wrong words in its 25 languages",
-   "wait": "Under 1 s wait",
-   "wait_seconds": 0.9090909090909091
+   "wait": "1\u20132 s wait",
+   "wait_seconds": 2.0
   },
   {
    "id": "whisper_large_v3_turbo",
@@ -350,8 +350,8 @@
     "ca"
    ],
    "description": "Almost any language, and it reads your vocabulary",
-   "wait": "2 s wait",
-   "wait_seconds": 1.5789473684210527
+   "wait": "5\u201310 s wait",
+   "wait_seconds": 10.0
   },
   {
    "id": "qwen3_asr06_b",
@@ -458,8 +458,8 @@
     "fil"
    ],
    "description": "Chinese and 29 more, and it reads your vocabulary",
-   "wait": "2 s wait",
-   "wait_seconds": 1.875
+   "wait": "6\u201312 s wait",
+   "wait_seconds": 12.0
   },
   {
    "id": "qwen3_asr_1_7b",
@@ -566,8 +566,8 @@
     "fil"
    ],
    "description": "More accurate in Chinese and 29 more, and it reads your vocabulary",
-   "wait": "3 s wait",
-   "wait_seconds": 3.3333333333333335
+   "wait": "10\u201320 s wait",
+   "wait_seconds": 20.0
   },
   {
    "id": "qwencleo_asr_1_7b",
@@ -586,8 +586,8 @@
     "ar"
    ],
    "description": "Egyptian Arabic, mixed with English",
-   "wait": "3 s wait",
-   "wait_seconds": 3.3333333333333335
+   "wait": "10\u201320 s wait",
+   "wait_seconds": 20.0
   },
   {
    "id": "ivrit_whisper_large_v3_turbo",
@@ -606,8 +606,8 @@
     "he"
    ],
    "description": "Whisper, tuned for Hebrew",
-   "wait": "2 s wait",
-   "wait_seconds": 1.5789473684210527
+   "wait": "5\u201310 s wait",
+   "wait_seconds": 10.0
   },
   {
    "id": "sense_voice_small",
@@ -640,7 +640,7 @@
    ],
    "description": "Chinese, Japanese, Korean and English. A small download",
    "wait": "Under 1 s wait",
-   "wait_seconds": 0.4166666666666667
+   "wait_seconds": 0.9
   },
   {
    "id": "cohere_transcribe",
@@ -698,8 +698,8 @@
     "el"
    ],
    "description": "The fewest wrong words, in 14 languages. A big download",
-   "wait": "Under 1 s wait",
-   "wait_seconds": 0.410958904109589
+   "wait": "3\u20137 s wait",
+   "wait_seconds": 7.0
   },
   {
    "id": "underdog_bark_3_pro",
@@ -718,8 +718,8 @@
     "en"
    ],
    "description": "Parakeet, tuned for fewer wrong words in English",
-   "wait": "Under 1 s wait",
-   "wait_seconds": 0.9090909090909091
+   "wait": "1\u20132 s wait",
+   "wait_seconds": 2.0
   },
   {
    "id": "underdog_bark_3_clean",
@@ -738,8 +738,8 @@
     "en"
    ],
    "description": "English, with the ums and uhs taken out",
-   "wait": "Under 1 s wait",
-   "wait_seconds": 0.9090909090909091
+   "wait": "1\u20132 s wait",
+   "wait_seconds": 2.0
   },
   {
    "id": "nemotron_3_5_asr",
@@ -857,8 +857,8 @@
     "ru"
    ],
    "description": "Russian, with punctuation. A small download",
-   "wait": "Under 1 s wait",
-   "wait_seconds": 0.75
+   "wait": "1\u20132 s wait",
+   "wait_seconds": 1.6
   },
   {
    "id": "nb_whisper_medium",
@@ -877,8 +877,8 @@
     "no"
    ],
    "description": "Whisper, tuned for Norwegian by its National Library",
-   "wait": "2 s wait",
-   "wait_seconds": 1.7647058823529411
+   "wait": "6\u201311 s wait",
+   "wait_seconds": 11.0
   },
   {
    "id": "kb_whisper_medium",
@@ -897,8 +897,8 @@
     "sv"
    ],
    "description": "Whisper, tuned for Swedish by its National Library",
-   "wait": "2 s wait",
-   "wait_seconds": 1.7647058823529411
+   "wait": "6\u201311 s wait",
+   "wait_seconds": 11.0
   },
   {
    "id": "granite_speech_5",
@@ -929,8 +929,8 @@
     "it"
    ],
    "description": "IBM's model for seven languages, with punctuation",
-   "wait": "1 s wait",
-   "wait_seconds": 1.2
+   "wait": "1\u20133 s wait",
+   "wait_seconds": 2.6
   }
  ],
  "language_names": {
@@ -1046,10 +1046,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "most_languages"
    ]
   ],
   "en": [
@@ -1060,10 +1056,6 @@
    [
     "cohere_transcribe",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "zh": [
@@ -1086,18 +1078,22 @@
     "recommended"
    ],
    [
-    "whisper_large_v3_turbo",
-    "vocabulary"
+    "sense_voice_small",
+    "fastest"
    ]
   ],
   "ja": [
    [
-    "whisper_large_v3_turbo",
+    "granite_speech_5",
     "recommended"
    ],
    [
     "sense_voice_small",
     "fastest"
+   ],
+   [
+    "qwen3_asr06_b",
+    "vocabulary"
    ]
   ],
   "ko": [
@@ -1106,8 +1102,8 @@
     "recommended"
    ],
    [
-    "whisper_large_v3_turbo",
-    "vocabulary"
+    "sense_voice_small",
+    "fastest"
    ]
   ],
   "es": [
@@ -1118,24 +1114,12 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "fr": [
    [
     "parakeet_v3",
     "recommended"
-   ],
-   [
-    "orukeet",
-    "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "de": [
@@ -1146,10 +1130,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "pt": [
@@ -1160,10 +1140,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "it": [
@@ -1174,30 +1150,22 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "ar": [
    [
-    "whisper_large_v3_turbo",
+    "cohere_transcribe",
     "recommended"
    ],
    [
-    "cohere_transcribe",
-    "most_accurate"
+    "qwen3_asr06_b",
+    "vocabulary"
    ]
   ],
   "hi": [
    [
     "qwen3_asr06_b",
     "recommended"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "bn": [
@@ -1214,24 +1182,16 @@
    [
     "cohere_transcribe",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "ru": [
    [
-    "parakeet_v3",
+    "gigaam_v3",
     "recommended"
    ],
    [
     "orukeet",
-    "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
+    "most_languages"
    ]
   ],
   "uk": [
@@ -1242,10 +1202,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "nl": [
@@ -1256,10 +1212,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "pl": [
@@ -1270,10 +1222,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "tr": [
@@ -1284,16 +1232,12 @@
   ],
   "sv": [
    [
-    "parakeet_v3",
+    "kb_whisper_medium",
     "recommended"
    ],
    [
     "orukeet",
-    "most_accurate"
-   ],
-   [
-    "kb_whisper_medium",
-    "vocabulary"
+    "fastest"
    ]
   ],
   "da": [
@@ -1304,20 +1248,12 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "no": [
    [
     "nb_whisper_medium",
     "recommended"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "fi": [
@@ -1328,10 +1264,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "cs": [
@@ -1342,24 +1274,16 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "el": [
    [
-    "parakeet_v3",
+    "cohere_transcribe",
     "recommended"
    ],
    [
-    "orukeet",
-    "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
+    "parakeet_v3",
+    "fastest"
    ]
   ],
   "ro": [
@@ -1370,10 +1294,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "hu": [
@@ -1384,20 +1304,12 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "id": [
    [
     "qwen3_asr06_b",
     "recommended"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "ms": [
@@ -1410,10 +1322,6 @@
    [
     "qwen3_asr06_b",
     "recommended"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "fa": [
@@ -1426,10 +1334,6 @@
    [
     "ivrit_whisper_large_v3_turbo",
     "recommended"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "bg": [
@@ -1440,10 +1344,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "hr": [
@@ -1454,10 +1354,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "et": [
@@ -1468,10 +1364,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "lv": [
@@ -1482,10 +1374,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "lt": [
@@ -1496,10 +1384,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "mt": [
@@ -1510,10 +1394,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "sk": [
@@ -1524,10 +1404,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "sl": [
@@ -1538,10 +1414,6 @@
    [
     "orukeet",
     "most_accurate"
-   ],
-   [
-    "whisper_large_v3_turbo",
-    "vocabulary"
    ]
   ],
   "mk": [
