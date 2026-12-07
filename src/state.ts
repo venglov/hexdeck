@@ -21,14 +21,16 @@ export type Guide = Record<string, [string, Role][]>;
 export const isPreparing = (model: HexModel, preparing: string | null | undefined) =>
   !!preparing && (preparing === model.id || preparing === model.name);
 
-/** What Hex is getting ready: the model, and whether it only loads it (already downloaded) or downloads it. */
-export type Preparation = { model?: HexModel; name: string; loading: boolean };
+/** What Hex is getting ready: the model, whether it only loads it (already downloaded) or downloads it, and what to call that. */
+export type Preparation = { model?: HexModel; name: string; loading: boolean; title: string };
 
 export const preparationOf = (state: State, models: HexModel[]): Preparation | null => {
   const id = state.hex.model.preparing;
   if (!id) return null;
   const model = models.find((candidate) => isPreparing(candidate, id));
-  return { model, name: model?.name ?? id, loading: state.hex.preparation === "loading" };
+  const name = model?.name ?? id;
+  const loading = state.hex.preparation === "loading";
+  return { model, name, loading, title: `${loading ? "Loading" : "Downloading"} ${name}…` };
 };
 
 /** The language to hand a model: the one you speak, where the model takes it. */
@@ -118,8 +120,10 @@ export function useHexDeck() {
     refresh();
   };
 
-  const updateHex = async (key: string, value: string) => {
-    await report(() => setHexSetting(key, value), "", `Hex didn't accept ${key}`);
+  /** Change a Hex setting; a switch's true/false goes to Hex as on/off. */
+  const updateHex = async (key: string, value: string | boolean) => {
+    const setting = typeof value === "boolean" ? (value ? "on" : "off") : value;
+    await report(() => setHexSetting(key, setting), "", `Hex didn't accept ${key}`);
     reloadModels();
   };
 

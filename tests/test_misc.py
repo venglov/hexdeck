@@ -55,14 +55,14 @@ def test_config_ignores_bad_saved_values(tmp_path):
     assert config["trigger_mode"] == "toggle"
 
 
-def test_ending_replaces_press_enter_and_space_after(tmp_path):
+def test_ending_replaces_press_enter(tmp_path):
     path = tmp_path / "settings.json"
     assert Config(str(path))["ending"] == "space"
     path.write_text(json.dumps({"press_enter": True}))
     assert Config(str(path))["ending"] == "enter"
-    path.write_text(json.dumps({"press_enter": False, "space_after": False}))
+    path.write_text(json.dumps({"press_enter": False}))
     config = Config(str(path))
-    assert config["ending"] == "none"
+    assert config["ending"] == "space"
     assert "press_enter" not in config.values
     path.write_text(json.dumps({"press_enter": True, "ending": "custom"}))
     assert Config(str(path))["ending"] == "custom"

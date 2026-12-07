@@ -397,9 +397,8 @@ class HexDeck:
         if not result.ok:
             self._fail(f"Transcription failed: {result.message}")
             return
-        suffix, enter = self._ending(text)
         try:
-            dropped = self.keyboard.type(text + suffix, enter)
+            dropped = self._type_with_ending(text)
         except OSError as error:
             self._fail(f"Couldn't type the text: {error.strerror or error}")
             return
@@ -455,6 +454,12 @@ class HexDeck:
         if ending == "custom":
             return self.config["ending_text"], False
         return "", False
+
+    def _type_with_ending(self, text: str) -> int:
+        """Type ``text`` and its ending on the virtual keyboard; returns
+        the characters it couldn't type."""
+        suffix, enter = self._ending(text)
+        return self.keyboard.type(text + suffix, enter)
 
     def _end_paste(self, text: str) -> None:
         """Type the ending after Hex's paste of ``text``."""
@@ -661,9 +666,8 @@ class HexDeck:
         if self.config["output"] == "type":
             if not self.last_text:
                 return failure("Nothing has been dictated yet")
-            suffix, enter = self._ending(self.last_text)
             try:
-                self.keyboard.type(self.last_text + suffix, enter)
+                self._type_with_ending(self.last_text)
             except OSError as error:
                 return failure(f"Couldn't type the text: {error.strerror or error}")
             return {"ok": True}

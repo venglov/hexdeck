@@ -194,7 +194,7 @@ export function Panel() {
               menuLabel="Downloaded models"
               disabled={!!preparing}
               description={preparation
-                ? `${preparation.loading ? "Loading" : "Downloading"} ${preparation.name}…`
+                ? preparation.title
                 : selected ? [selected.wait, languageSummary(selected)].filter(Boolean).join(" · ") : "None chosen yet"}
               rgOptions={[
                 ...downloaded.map((model) => ({ data: model.id, label: model.name })),

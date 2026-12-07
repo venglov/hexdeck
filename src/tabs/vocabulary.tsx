@@ -1,9 +1,9 @@
-import { ButtonItem, DialogButton, Focusable, ModalRoot, TextField, showModal } from "@decky/ui";
-import { useCallback, useEffect, useState } from "react";
+import { ButtonItem, DialogButton, Focusable, ModalRoot, showModal } from "@decky/ui";
+import { useEffect, useState } from "react";
 import { BsTrash } from "react-icons/bs";
 
 import { addVocabulary, getVocabulary, removeVocabulary } from "../api";
-import { COLORS, STYLES } from "../common";
+import { COLORS, InputRow, STYLES } from "../common";
 import { Loaded } from "../state";
 
 const wordCount = (count: number) => (count === 1 ? "1 word" : `${count} words`);
@@ -31,13 +31,14 @@ function VocabularyModal({ initial, note, onChange, closeModal }: {
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState("");
 
-  const load = useCallback(async () => {
+  const load = async () => {
     const answer = await getVocabulary();
     if (!answer.ok) return setProblem(answer.error ?? "Hex didn't list its vocabulary");
     setTerms(answer.terms);
     onChange(answer.terms);
-  }, [onChange]);
-  useEffect(() => { load(); }, [load]);
+  };
+  // The Text tab's row has listed them already, unless that failed.
+  useEffect(() => { if (initial === null) load(); }, []);
 
   const add = async () => {
     const term = draft.trim();
@@ -87,17 +88,13 @@ function VocabularyModal({ initial, note, onChange, closeModal }: {
         Vocabulary{terms ? ` · ${wordCount(terms.length)}` : ""}
       </div>
       <div style={{ color: COLORS.muted, fontSize: "13px", marginBottom: "12px" }}>{note}</div>
-      <Focusable flow-children="horizontal" style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <TextField
-            value={draft}
-            placeholder="A name or a term, like Novigrad"
-            onChange={(event) => { setDraft(event.target.value); setProblem(""); }}
-            onKeyDown={(event) => { if (event.key === "Enter") add(); }}
-          />
-        </div>
-        <DialogButton style={{ width: "auto", minWidth: "90px", flex: "none" }} onClick={add}>Add</DialogButton>
-      </Focusable>
+      <InputRow
+        value={draft}
+        placeholder="A name or a term, like Novigrad"
+        button="Add"
+        onChange={(value) => { setDraft(value); setProblem(""); }}
+        onSubmit={add}
+      />
       <div style={{ minHeight: "18px", margin: "6px 0", fontSize: "13px", color: COLORS.warn }}>{problem}</div>
       {terms === null && !problem && <div style={{ color: COLORS.muted, padding: "8px 10px" }}>Loading…</div>}
       {terms?.length === 0 && (

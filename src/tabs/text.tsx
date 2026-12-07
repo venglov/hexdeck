@@ -1,8 +1,8 @@
-import { ButtonItem, DialogButton, DropdownItem, Field, Focusable, TextField, ToggleField } from "@decky/ui";
+import { ButtonItem, DropdownItem, Field, ToggleField } from "@decky/ui";
 import { useEffect, useState } from "react";
 
 import { setConfig } from "../api";
-import { ENDING_NOTES, endingOptions, pasteAgain, truncate } from "../common";
+import { ENDING_NOTES, InputRow, endingOptions, pasteAgain, truncate } from "../common";
 import { Loaded, typingWarning } from "../state";
 import { Vocabulary } from "./vocabulary";
 
@@ -16,7 +16,6 @@ const SCRIPT_LABELS: Record<string, string> = {
 /** Hex's own text settings, shown when the running Hex lists them. */
 function HexText({ data }: { data: Loaded }) {
   const { hexSettings, hexChoices, updateHex, speak, saved } = data;
-  const onOff = (value: boolean) => (value ? "on" : "off");
   const chinese = ["zh", "yue"].includes(speak) || ["zh", "yue"].includes(saved);
   const script = typeof hexSettings.chinese_script === "string" ? hexSettings.chinese_script : undefined;
 
@@ -27,7 +26,7 @@ function HexText({ data }: { data: Loaded }) {
           label="Clean up what I say"
           description="English only: takes out ums, repeats and corrections, and writes numbers, emails and links as text"
           checked={hexSettings.clean_up_what_i_say}
-          onChange={(value) => updateHex("clean_up_what_i_say", onOff(value))}
+          onChange={(value) => updateHex("clean_up_what_i_say", value)}
         />
       )}
       {chinese && hexChoices.chinese_script && (
@@ -44,7 +43,7 @@ function HexText({ data }: { data: Loaded }) {
           label="Space around English words"
           description="Puts a space between Chinese characters and English words or numbers"
           checked={hexSettings.cjk_spacing}
-          onChange={(value) => updateHex("cjk_spacing", onOff(value))}
+          onChange={(value) => updateHex("cjk_spacing", value)}
         />
       )}
     </>
@@ -72,23 +71,14 @@ function EndingText({ data }: { data: Loaded }) {
       childrenLayout="below"
       childrenContainerWidth="max"
     >
-      <Focusable flow-children="horizontal" style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <TextField
-            value={draft}
-            placeholder=", "
-            onChange={(event) => { setDraft(event.target.value); setProblem(""); }}
-            onKeyDown={(event) => { if (event.key === "Enter") save(); }}
-          />
-        </div>
-        <DialogButton
-          style={{ width: "auto", minWidth: "90px", flex: "none" }}
-          disabled={draft === saved}
-          onClick={save}
-        >
-          Save
-        </DialogButton>
-      </Focusable>
+      <InputRow
+        value={draft}
+        placeholder=", "
+        button="Save"
+        disabled={draft === saved}
+        onChange={(value) => { setDraft(value); setProblem(""); }}
+        onSubmit={save}
+      />
     </Field>
   );
 }

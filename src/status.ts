@@ -57,13 +57,13 @@ export function describe(state: State, models: HexModel[]): Status {
   const preparation = preparationOf(state, models);
   if (preparation?.loading) {
     return {
-      tone: "busy", title: `Loading ${preparation.name}…`, progress: null,
+      tone: "busy", title: preparation.title, progress: null,
       detail: "Already downloaded. A big model takes up to 30 s to load.",
     };
   }
   if (preparation) {
     return {
-      tone: "busy", title: `Downloading ${preparation.name}`,
+      tone: "busy", title: preparation.title,
       ...modelProgress(preparation.model, hex.model.downloaded_bytes),
     };
   }

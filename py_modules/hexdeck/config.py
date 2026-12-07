@@ -113,15 +113,13 @@ def validate(key: str, value: Any) -> Any:
 
 
 def migrate(saved: dict) -> dict:
-    """Saved settings from before ``ending``: ``press_enter`` (0.4) and
-    ``space_after`` become one ending."""
-    if "press_enter" not in saved and "space_after" not in saved:
+    """Saved settings from before ``ending``: 0.4's ``press_enter`` on
+    becomes the "enter" ending; off leaves the default."""
+    if "press_enter" not in saved:
         return saved
     saved = dict(saved)
-    press_enter = saved.pop("press_enter", False)
-    space_after = saved.pop("space_after", True)
-    if "ending" not in saved:
-        saved["ending"] = "enter" if press_enter is True else "space" if space_after is not False else "none"
+    if saved.pop("press_enter") is True:
+        saved.setdefault("ending", "enter")
     return saved
 
 

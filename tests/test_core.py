@@ -333,6 +333,11 @@ def test_enter_follows_a_paste_when_asked(deck, home):
     assert deck.events[-1] == {"kind": "done", "text": "Hello from Hex.", "notify": True}
 
 
+def dictate(deck):
+    deck._job_start(deck.cli)
+    deck._job_stop(deck.cli)
+
+
 def wait_for_done(deck, timeout=10.0):
     deadline = time.monotonic() + timeout
     while "done" not in kinds(deck):
@@ -342,8 +347,7 @@ def wait_for_done(deck, timeout=10.0):
 
 def test_a_paste_reports_this_dictations_history_entry(deck, home):
     deck.refresh_session()
-    deck._job_start(deck.cli)
-    deck._job_stop(deck.cli)  # reports in the background
+    dictate(deck)  # reports in the background
     wait_for_done(deck)
     assert deck.events[-1]["text"] == "Pasted by Hex."
     assert deck.last_text == "Pasted by Hex."
@@ -355,17 +359,11 @@ def test_a_paste_never_reports_the_previous_dictation(deck, home, monkeypatch):
     monkeypatch.setattr(core_module, "HISTORY_ATTEMPTS", 2)
     deck.refresh_session()
     write_fake_state(home, history_lag=True)
-    deck._job_start(deck.cli)
-    deck._job_stop(deck.cli)
+    dictate(deck)
     wait_for_done(deck)
     assert deck.events[-1] == {"kind": "done", "text": "", "notify": True}
     assert deck.last_text == ""
     assert sum(line.startswith("history ") for line in calls(home)) == 2
-
-
-def dictate(deck):
-    deck._job_start(deck.cli)
-    deck._job_stop(deck.cli)
 
 
 def test_a_space_follows_a_paste_once_hex_has_recorded_it(deck, home):

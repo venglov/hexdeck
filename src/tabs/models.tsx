@@ -186,8 +186,8 @@ export function ModelsTab({ data }: { data: Loaded }) {
       return { label: loading ? "Cancel loading" : "Cancel download", run: async () => { await cancelModelDownload(); reloadModels(); } };
     }
     if (model.selected) return undefined;
-    if (preparing && loading) {
-      return { label: "Wait for the model to load", run: () => toast(`${preparation?.name ?? "A model"} is still loading. Try again when it's ready.`) };
+    if (preparation?.loading) {
+      return { label: "Wait for the model to load", run: () => toast(`${preparation.name} is still loading. Try again when it's ready.`) };
     }
     if (preparing) return { label: "Wait for the download", run: () => toast("One download at a time. Cancel the one running to start another.") };
     return { label: model.installed ? `Use ${model.name}` : `Download ${model.size}`, run: () => choose(model) };

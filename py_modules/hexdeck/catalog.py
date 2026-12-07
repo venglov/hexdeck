@@ -124,9 +124,8 @@ QWEN_LANGUAGES = (
 # no model of its own. Orukeet makes fewer wrong words than v3 on FLEURS in
 # 23 of the 25, and over all of them (Oruk AI's paired run of both,
 # docs/current-checkpoint-benchmarks.md in Oruk-AI/orukeet); in French and
-# Greek it makes more, so there v3 stands alone.
+# Greek it makes more, so there v3 stands alone (Greek has its own row).
 PARAKEET_PICKS = (("parakeet_v3", RECOMMENDED), ("orukeet", MOST_ACCURATE))
-ORUKEET_WORSE = {"fr", "el"}
 
 _ROUTING = {
     AUTO: PARAKEET_PICKS,
@@ -142,6 +141,7 @@ _ROUTING = {
     "ru": (("gigaam_v3", RECOMMENDED), ("orukeet", MOST_LANGUAGES)),
     "sv": (("kb_whisper_medium", RECOMMENDED), ("orukeet", FASTEST)),
     "el": (("cohere_transcribe", RECOMMENDED), ("parakeet_v3", FASTEST)),
+    "fr": PARAKEET_PICKS[:1],
     # Languages Parakeet doesn't know: Hex's picks, without generic Whisper.
     # NB-Whisper and ivrit.ai are Whispers, so they read the vocabulary too.
     "no": (("nb_whisper_medium", RECOMMENDED),),
@@ -159,10 +159,8 @@ _ROUTING = {
     "ar": (("cohere_transcribe", RECOMMENDED), ("qwen3_asr06_b", VOCABULARY)),
     "vi": (("qwen3_asr06_b", RECOMMENDED), ("cohere_transcribe", MOST_ACCURATE)),
 }
-# Qwen lists these, but Hex sends them to Whisper, and on the Deck Qwen
-# would be no faster.
-# Hex routes them to Whisper because Qwen makes more mistakes in them; Qwen
-# 0.6B stays as the much quicker choice on the Deck.
+# Qwen lists these, but Hex routes them to Whisper because Qwen makes more
+# mistakes in them; Qwen 0.6B stays as the much quicker choice on the Deck.
 for _code in ("tr", "ms", "fil", "fa", "mk"):
     _ROUTING[_code] = (("whisper_large_v3_turbo", RECOMMENDED), ("qwen3_asr06_b", FASTEST))
 
@@ -174,7 +172,7 @@ def recommendations(language: str) -> list:
     picks = _ROUTING.get(language)
     if picks is None:
         if language in PARAKEET_V3_LANGUAGES:
-            picks = PARAKEET_PICKS[:1] if language in ORUKEET_WORSE else PARAKEET_PICKS
+            picks = PARAKEET_PICKS
         elif language in QWEN_LANGUAGES:
             picks = (("qwen3_asr06_b", RECOMMENDED),)
         else:
