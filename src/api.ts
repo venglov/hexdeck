@@ -11,7 +11,7 @@ export type Config = {
   output: "paste" | "type";
   /** What follows the inserted text. */
   ending: Ending;
-  /** The "custom" ending: A–Z only, as the virtual keyboard types it. */
+  /** The "custom" ending: what a US keyboard types (A–Z, digits, ASCII punctuation), as the virtual keyboard types it. */
   ending_text: string;
   /** "" until chosen (the panel then follows Hex's saved language), "auto", or a language code. */
   speak_language: string;

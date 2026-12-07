@@ -7,7 +7,10 @@ Threads:
 * one dictation worker runs Hex commands in order, so a quick press and
   release can never reach Hex as stop-before-start;
 * a session loop every few seconds finds the display, starts or restarts
-  ``hex service`` in Game Mode, and refreshes Hex's status for the panel.
+  ``hex service`` in Game Mode, and refreshes Hex's status for the panel;
+* a paste reporter, started with the first paste, follows Hex's pastes in
+  order: it finds each one's History entry, types its ending and says what
+  was pasted.
 
 Decky RPC methods (``main.py``) call the public methods here from a thread
 pool; ``emit`` sends events to the frontend for toasts.
@@ -21,6 +24,7 @@ import queue
 import shutil
 import threading
 import time
+from collections import deque
 from typing import Any, Callable, Optional
 
 from . import VERSION
@@ -41,9 +45,19 @@ logger = logging.getLogger("hexdeck.core")
 SESSION_INTERVAL = 3.0
 STATUS_MAX_AGE = 1.5
 
-# Reads of ``hex history`` (0.25 s apart) before giving up on this
-# dictation's entry.
-HISTORY_ATTEMPTS = 6
+# While a paste is reported: how often HexDeck looks at ``hex history``
+# and ``hex status``, how many History entries it reads (enough to see past
+# dictations that came after this one), and how long after Hex goes idle it
+# keeps looking for this dictation's entry (Hex writes History after its
+# paste, later on a Deck busy with a game). After REPORT_TIMEOUT it gives up.
+HISTORY_POLL = 0.25
+HISTORY_DEPTH = 5
+HISTORY_GRACE = 4.0
+REPORT_TIMEOUT = 60.0
+
+# While a model's bytes stand still, how often HexDeck asks ``hex model
+# status`` whether its file is there (see ``_track_preparation``).
+DISK_CHECK_INTERVAL = 3.0
 
 # How long a key HexDeck sends after Hex's paste (Enter, the space) waits.
 # Hex's paste returns once its Ctrl+V is sent, and the game reads the
@@ -81,20 +95,35 @@ def transcript_text(reply: dict) -> str:
     return text if isinstance(text, str) else ""
 
 
-def last_history_entry(reply: dict, since_ms: int = 0) -> Optional[dict]:
-    """The newest entry from ``hex history --limit 1 --json`` (``{}`` when
-    there is none), or ``None`` when that entry was recorded before
-    ``since_ms`` (an earlier dictation: since 3.6 Hex writes History a
-    moment after the paste, and ``hex history`` reads the file). An entry
-    without ``timestamp_ms`` counts as new."""
+def history_entries(reply: dict) -> list:
+    """The entries of a ``hex history --json`` reply, newest first."""
     lists = (reply.get(key) for key in ("value", "entries", "history", "results", "dictations"))
-    for entry in next((found for found in lists if isinstance(found, list)), []):
-        if isinstance(entry, dict):
-            stamp = entry.get("timestamp_ms")
-            if isinstance(stamp, (int, float)) and not isinstance(stamp, bool) and stamp < since_ms:
-                return None
+    found = next((found for found in lists if isinstance(found, list)), [])
+    return [entry for entry in found if isinstance(entry, dict)]
+
+
+def entry_stamp(entry: dict) -> Optional[float]:
+    """When Hex recorded ``entry`` (``timestamp_ms``); ``None`` for a Hex
+    before 3.6, whose entries carry no stamp."""
+    stamp = entry.get("timestamp_ms")
+    return stamp if isinstance(stamp, (int, float)) and not isinstance(stamp, bool) else None
+
+
+def entry_key(entry: dict) -> tuple:
+    """What tells History entries apart: Hex's id, else stamp and text."""
+    return ("id", entry["id"]) if "id" in entry else ("at", entry_stamp(entry), entry_text(entry))
+
+
+def pick_entry(entries: list, since_ms: float, claimed: Any = ()) -> Optional[dict]:
+    """This dictation's History entry: the oldest one recorded since
+    ``since_ms`` (when it started; Hex stamps an entry when it records it,
+    after the paste) that an earlier dictation hasn't claimed. ``None``
+    until Hex has written it. Entries are newest first."""
+    for entry in reversed(entries):
+        stamp = entry_stamp(entry)
+        if stamp is not None and stamp >= since_ms and entry_key(entry) not in claimed:
             return entry
-    return {}
+    return None
 
 
 def entry_text(entry: dict) -> str:
@@ -137,7 +166,18 @@ class HexDeck:
         self.preparation = ""
         self.preparation_model: Optional[str] = None
         self.preparation_bytes: Optional[int] = None
+        # What this preparation was when it began ("downloading" stays so
+        # after the file is in), and when the file was last looked for.
+        self.preparation_origin = ""
+        self.preparation_checked = 0.0
         self.preparation_lock = threading.Lock()
+
+        # Pastes to report, in order: each dictation's start (ms since the
+        # epoch); None ends the reporter. ``reported`` holds the History
+        # entries already matched to a dictation.
+        self.reports: "queue.Queue[Optional[int]]" = queue.Queue()
+        self.reporter: Optional[threading.Thread] = None
+        self.reported: deque = deque(maxlen=32)
 
         # "start", "stop", "cancel", "toggle"; None ends the worker.
         self.jobs: "queue.Queue[Optional[str]]" = queue.Queue()
@@ -156,6 +196,7 @@ class HexDeck:
     def stop(self) -> None:
         self.stopping.set()
         self.jobs.put(None)
+        self.reports.put(None)
         self.reader.stop()
         for thread in self.threads:
             thread.join(timeout=5)
@@ -256,7 +297,7 @@ class HexDeck:
     def _set_status(self, code: int, reply: dict, cli: Optional[HexCli] = None) -> None:
         model = reply.get("model") or {}
         with self.preparation_lock:
-            was = self.preparation
+            was, origin = self.preparation, self.preparation_origin
             self.preparation = self._track_preparation(model, cli)
         with self.lock:
             before = self.status.get("model") or {}
@@ -265,7 +306,8 @@ class HexDeck:
         # the panel is usually closed by then.
         if code == EXIT_OK and before.get("preparing") and not model.get("preparing"):
             if model.get("error"):
-                self._fail(f"Couldn't load the model: {model['error']}" if was == "loading"
+                loaded = was == "loading" and origin == "loading"
+                self._fail(f"Couldn't load the model: {model['error']}" if loaded
                            else f"Model download failed: {model['error']}")
             elif model.get("installed", True) and not self.download_cancelled:
                 self.emit("model_ready", name=model.get("name") or model.get("id") or "The model")
@@ -278,16 +320,25 @@ class HexDeck:
         status`` finds is loading: ``model use`` (verify, then load), or a
         download that has finished. While a download runs its bytes grow;
         the file is looked for again only when they stand still, since a
-        finished download's bytes stop at the model's size."""
+        finished download's bytes stop at the model's size, and then at most
+        every ``DISK_CHECK_INTERVAL`` (a stalled download isn't worth a
+        ``hex model status`` per poll)."""
         preparing = model.get("preparing")
         if not preparing or not isinstance(preparing, str):
             self.preparation_model = self.preparation_bytes = None
+            self.preparation_origin = ""
             return ""
         received = model.get("downloaded_bytes")
         received = received if isinstance(received, int) else 0
-        known = self.preparation if preparing == self.preparation_model else ""
-        if known != "loading" and (not known or received == self.preparation_bytes):
+        new = preparing != self.preparation_model
+        known = "" if new else self.preparation
+        now = time.monotonic()
+        stalled = received == self.preparation_bytes and now - self.preparation_checked >= DISK_CHECK_INTERVAL
+        if known != "loading" and (not known or stalled):
             known = "loading" if self._on_disk(cli, preparing) else "downloading"
+            self.preparation_checked = now
+        if new:
+            self.preparation_origin = known
         self.preparation_model, self.preparation_bytes = preparing, received
         return known
 
@@ -387,7 +438,7 @@ class HexDeck:
         else:
             # Hex transcribes and pastes on its own from here.
             self.emit("transcribing")
-            threading.Thread(target=self._report_pasted, args=(self.started_ms,), daemon=True).start()
+            self._queue_report(self.started_ms)
 
     def _finish_typed(self, result: HexResult) -> None:
         text = transcript_text(result.reply).strip()
@@ -405,40 +456,77 @@ class HexDeck:
         self.last_text = text
         self.emit("done", text=text, dropped=dropped)
 
+    def _queue_report(self, since_ms: int) -> None:
+        """Report a paste once Hex has made it, after any still waiting:
+        one reporter takes them in order, so a dictation started while the
+        previous one is transcribing can't take its History entry."""
+        with self.lock:
+            if self.reporter is None or not self.reporter.is_alive():
+                self.reporter = threading.Thread(target=self._report_loop, name="hexdeck-report", daemon=True)
+                self.reporter.start()
+        self.reports.put(since_ms)
+
+    def _report_loop(self) -> None:
+        while True:
+            since_ms = self.reports.get()
+            if since_ms is None or self.stopping.is_set():
+                return
+            try:
+                self._report_pasted(since_ms)
+            except Exception:  # pragma: no cover - keep reporting
+                logger.exception("Reporting a paste failed")
+
     def _report_pasted(self, since_ms: int = 0) -> None:
-        """Wait for Hex to finish, then show what it pasted: the newest
-        History entry, once it is this dictation's."""
+        """Wait for Hex's paste, then type the ending and show what it
+        pasted: this dictation's History entry, as soon as Hex writes it
+        (so the ending lands before Hex pastes a dictation that followed)."""
         cli = self.cli
         if cli is None:
             return
-        deadline = time.monotonic() + 60
-        while time.monotonic() < deadline and not self.stopping.is_set():
-            status = cli.status()
-            capture = status.reply.get("capture") or {} if status.ok else {}
-            if capture.get("state") == "idle" and not capture.get("pending_jobs"):
-                break
-            time.sleep(0.4)
-        entry: Optional[dict] = None
-        for attempt in range(HISTORY_ATTEMPTS):
-            if attempt:
-                time.sleep(0.25)
-            history = cli.history(1)
-            if not history.ok:
-                break
-            entry = last_history_entry(history.reply, since_ms)
-            if entry is not None:
-                break
-        entry = entry or {}
+        entry = self._await_entry(cli, since_ms)
+        if entry is None:
+            # Nothing is known to be in: no text follows (Enter still does,
+            # as before), and Paste again asks Hex for its last text.
+            entry = {}
+            self.last_text = ""
+        else:
+            self.reported.append(entry_key(entry))
         text = entry_text(entry)
         if text:
             self.last_text = text
-        # Hex records the entry only after its paste, so with no entry of
-        # this dictation's nothing is known to be in and no text follows
-        # (Enter still does, as before); a "send" entry is one Hex already
-        # pressed Return after.
+        # A "send" entry is one Hex already pressed Return after.
         if entry.get("kind") != "send":
             self._end_paste(text)
         self.emit("done", text=text)
+
+    def _await_entry(self, cli: HexCli, since_ms: int) -> Optional[dict]:
+        """This dictation's History entry, once Hex has written it; ``None``
+        when Hex has gone idle for ``HISTORY_GRACE`` without one. A Hex
+        whose entries carry no stamp gets its newest entry once it's idle."""
+        deadline = time.monotonic() + REPORT_TIMEOUT
+        idle_since: Optional[float] = None
+        while not self.stopping.is_set():
+            status = cli.status()
+            capture = (status.reply.get("capture") or {}) if status.ok else {}
+            idle = not status.ok or (capture.get("state") == "idle" and not capture.get("pending_jobs"))
+            history = cli.history(HISTORY_DEPTH)
+            entries = history_entries(history.reply) if history.ok else []
+            entry = pick_entry(entries, since_ms, self.reported)
+            if entry is not None:
+                return entry
+            if idle and entries and entry_stamp(entries[0]) is None:
+                return entries[0]
+            now = time.monotonic()
+            if idle:
+                idle_since = now if idle_since is None else idle_since
+            else:
+                idle_since = None
+            if not history.ok and idle:
+                return None
+            if now >= deadline or (idle_since is not None and now - idle_since >= HISTORY_GRACE):
+                return None
+            self.stopping.wait(HISTORY_POLL)
+        return None
 
     def _ending(self, text: str) -> tuple[str, bool]:
         """What follows ``text`` (the ``ending`` setting): the characters
@@ -671,10 +759,19 @@ class HexDeck:
             except OSError as error:
                 return failure(f"Couldn't type the text: {error.strerror or error}")
             return {"ok": True}
-        answer = self._answer(self._cli_or_raise().paste_last())
+        cli = self._cli_or_raise()
+        answer = self._answer(cli.paste_last())
         if answer["ok"]:
-            self._end_paste(self.last_text)
+            self._end_paste(self.last_text or self._newest_text(cli))
         return answer
+
+    def _newest_text(self, cli: HexCli) -> str:
+        """The newest History entry's text: what Hex's Paste Last inserts
+        when HexDeck didn't see the last dictation (a restart since, or an
+        entry that came too late)."""
+        history = cli.history(1)
+        entries = history_entries(history.reply) if history.ok else []
+        return entry_text(entries[0]) if entries else ""
 
     # -- RPC: vocabulary -------------------------------------------------------
 

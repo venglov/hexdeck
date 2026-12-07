@@ -119,7 +119,7 @@ if args == ["status"]:
           capture={"state": "recording" if state["recording"] else "idle", "pending_jobs": 0},
           model={"id": state["model"], "name": state["model"], "language": state.get("language", "en"),
                  "installed": True, "preparing": state.get("preparing"),
-                 "downloaded_bytes": state.get("downloaded_bytes", 0)},
+                 "downloaded_bytes": state.get("downloaded_bytes", 0), "error": state.get("model_error")},
           memory_footprint_bytes=412000000, update="current")
 if args == ["quit", "--force"]:
     os.unlink(pid_path)

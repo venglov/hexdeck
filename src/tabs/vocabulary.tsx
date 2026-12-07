@@ -1,5 +1,5 @@
 import { ButtonItem, DialogButton, Focusable, ModalRoot, showModal } from "@decky/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BsTrash } from "react-icons/bs";
 
 import { addVocabulary, getVocabulary, removeVocabulary } from "../api";
@@ -18,8 +18,10 @@ function vocabularyNote(data: Loaded): string {
 
 /**
  * The vocabulary editor: a field to add a word (A on it opens Steam's
- * keyboard), then one row per word. A or X on a row removes it, as X deletes
- * a model on the Models tab; B closes. `onChange` gets the list after every change.
+ * keyboard), then one row per word. A or X on a row asks "press again to
+ * remove", and a second press within a few seconds removes it, so a stray A
+ * while scrolling the list loses nothing; B closes. `onChange` gets the list
+ * after every change.
  */
 function VocabularyModal({ initial, note, onChange, closeModal }: {
   initial: string[] | null;
@@ -30,6 +32,14 @@ function VocabularyModal({ initial, note, onChange, closeModal }: {
   const [terms, setTerms] = useState<string[] | null>(initial);
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState("");
+  // The word a first press asked about, and when: a second press removes it.
+  const [armed, setArmed] = useState<string | null>(null);
+  const armedAt = useRef(0);
+  useEffect(() => {
+    if (!armed) return;
+    const timer = setTimeout(() => setArmed(null), 4000);
+    return () => clearTimeout(timer);
+  }, [armed]);
 
   const load = async () => {
     const answer = await getVocabulary();
@@ -54,13 +64,22 @@ function VocabularyModal({ initial, note, onChange, closeModal }: {
   };
 
   const remove = async (term: string) => {
+    setArmed(null);
     const answer = await removeVocabulary(term);
     setProblem(answer.ok ? "" : answer.error || `Couldn't remove ${term}`);
     load();
   };
 
   const row = (term: string) => {
-    const run = () => remove(term);
+    const asking = armed === term;
+    const run = () => {
+      if (!asking) {
+        armedAt.current = Date.now();
+        return setArmed(term);
+      }
+      // One press can reach both onActivate and onClick: only a later one confirms.
+      if (Date.now() - armedAt.current > 300) remove(term);
+    };
     return (
       <Focusable
         key={term}
@@ -71,12 +90,14 @@ function VocabularyModal({ initial, note, onChange, closeModal }: {
         }}
         onActivate={run}
         onClick={run}
-        onOKActionDescription="Remove"
+        onOKActionDescription={asking ? "Remove" : "Remove…"}
         onSecondaryButton={run}
-        onSecondaryActionDescription="Remove"
+        onSecondaryActionDescription={asking ? "Remove" : "Remove…"}
       >
         <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", fontSize: "15px" }}>{term}</span>
-        <span aria-hidden style={{ color: COLORS.muted, display: "inline-flex" }}><BsTrash /></span>
+        {asking
+          ? <span style={{ color: COLORS.warn, fontSize: "13px" }}>Press again to remove</span>
+          : <span aria-hidden style={{ color: COLORS.muted, display: "inline-flex" }}><BsTrash /></span>}
       </Focusable>
     );
   };

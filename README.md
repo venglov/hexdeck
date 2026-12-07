@@ -48,7 +48,8 @@ way, offers the one button that fixes it (*Install Hex*, *Choose a model*,
   send a chat message; nothing; or a custom ending such as `, `), Hex's *Clean up what I say* (English:
   no ums, repeats or self-corrections), how Chinese is written when you speak
   it, and Hex's **vocabulary** (names and terms it should recognize): one
-  row that opens a list where you add words and remove them with **A** or **X**.
+  row that opens a list where you add words; press **A** or **X** on a word
+  twice to remove it.
 - **Audio and feedback**: Hex's microphone, what happens to game audio
   while recording, Hex's tones and recording pill, and Steam notifications.
 - **Help**: what's running where, Restart Hex, the game display, logs.
