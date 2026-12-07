@@ -118,7 +118,8 @@ if args == ["status"]:
     reply(0, status="status", listener={"running": True, "status": "Listening"},
           capture={"state": "recording" if state["recording"] else "idle", "pending_jobs": 0},
           model={"id": state["model"], "name": state["model"], "language": state.get("language", "en"),
-                 "installed": True, "preparing": state.get("preparing"), "downloaded_bytes": 0},
+                 "installed": True, "preparing": state.get("preparing"),
+                 "downloaded_bytes": state.get("downloaded_bytes", 0)},
           memory_footprint_bytes=412000000, update="current")
 if args == ["quit", "--force"]:
     os.unlink(pid_path)
@@ -156,6 +157,16 @@ if args[:2] == ["model", "list"]:
          "streams": streams, "source": "hex" if os.path.exists(model_path(model_id)) else "download"}
         for model_id, name, languages, size, streams in CATALOG
     ] + state.get("extra_models", []))
+if args[:2] in (["model", "use"], ["model", "install"]) and state.get("slow_models"):
+    # As Hex does with a big model: the reply comes before it is ready, and
+    # `hex status` reports it in `model.preparing` until then. `model use`
+    # loads the file on disk (no bytes to download); `model install`
+    # downloads first.
+    state["preparing"], state["downloaded_bytes"] = args[2], 0
+    save(state)
+    if args[1] == "use":
+        reply(0, status="done", message=f"Loading {args[2]}; `hex status` shows when it's ready", changed=True)
+    reply(0, status="done", message=f"Downloading {args[2]}; Hex switches to it once it's ready", changed=True)
 if args[:2] in (["model", "use"], ["model", "install"]):
     state["model"] = args[2]
     if "--language" in args:
@@ -176,7 +187,7 @@ if args == ["settings", "list"]:
 if args == ["paste-last"]:
     reply(0, status="done", message="Pasted", changed=True)
 if args[:2] == ["model", "cancel"]:
-    state["preparing"] = None
+    state["preparing"], state["downloaded_bytes"] = None, 0
     save(state)
     reply(0, status="done", message="Cancelled", changed=True)
 if args == ["vocabulary", "list"]:

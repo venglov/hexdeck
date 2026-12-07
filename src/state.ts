@@ -20,6 +20,16 @@ export type Guide = Record<string, [string, Role][]>;
 export const isPreparing = (model: HexModel, preparing: string | null | undefined) =>
   !!preparing && (preparing === model.id || preparing === model.name);
 
+/** What Hex is getting ready: the model, and whether it only loads it (already downloaded) or downloads it. */
+export type Preparation = { model?: HexModel; name: string; loading: boolean };
+
+export const preparationOf = (state: State, models: HexModel[]): Preparation | null => {
+  const id = state.hex.model.preparing;
+  if (!id) return null;
+  const model = models.find((candidate) => isPreparing(candidate, id));
+  return { model, name: model?.name ?? id, loading: state.hex.preparation === "loading" };
+};
+
 /** The language to hand a model: the one you speak, where the model takes it. */
 export const languageFor = (model: HexModel, speak: string) =>
   model.language_mode === "choice" && model.language_choices.includes(speak) ? speak : "";
@@ -100,6 +110,8 @@ export function useHexDeck() {
     reloadModels();
   };
 
+  const preparation = state ? preparationOf(state, models) : null;
+
   const selected = models.find((model) => model.selected) ?? models.find((model) => model.id === state?.hex.model.id);
   const saved = state?.hex.model.language ?? "";
   // Until you say what you speak, it's any language.
@@ -122,7 +134,7 @@ export function useHexDeck() {
   };
 
   return {
-    state, models, guide, diskFree, hexSettings, hexChoices, selected, saved, speak, preparing,
+    state, models, guide, diskFree, hexSettings, hexChoices, selected, saved, speak, preparing, preparation,
     refresh, reloadModels, update, updateHex, choose, setSpeak,
   };
 }

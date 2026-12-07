@@ -121,6 +121,12 @@ class HexDeck:
         self.last_error = ""
         self.pill_hidden = False
         self.download_cancelled = False
+        # What Hex's ``model.preparing`` is doing: "loading" a model already
+        # on disk, or "downloading" one (see ``_track_preparation``).
+        self.preparation = ""
+        self.preparation_model: Optional[str] = None
+        self.preparation_bytes: Optional[int] = None
+        self.preparation_lock = threading.Lock()
 
         # "start", "stop", "cancel", "toggle"; None ends the worker.
         self.jobs: "queue.Queue[Optional[str]]" = queue.Queue()
@@ -234,21 +240,53 @@ class HexDeck:
         if cli is None:
             return
         result = cli.status()
-        self._set_status(result.code, result.reply if result.ok else {})
+        self._set_status(result.code, result.reply if result.ok else {}, cli)
 
-    def _set_status(self, code: int, reply: dict) -> None:
+    def _set_status(self, code: int, reply: dict, cli: Optional[HexCli] = None) -> None:
+        model = reply.get("model") or {}
+        with self.preparation_lock:
+            was = self.preparation
+            self.preparation = self._track_preparation(model, cli)
         with self.lock:
             before = self.status.get("model") or {}
             self.status_code, self.status, self.status_at = code, reply, time.monotonic()
-        # A download that was running has finished: say so, since the panel
-        # is usually closed by then.
-        model = reply.get("model") or {}
+        # A download or load that was running has finished: say so, since
+        # the panel is usually closed by then.
         if code == EXIT_OK and before.get("preparing") and not model.get("preparing"):
             if model.get("error"):
-                self._fail(f"Model download failed: {model['error']}")
+                self._fail(f"Couldn't load the model: {model['error']}" if was == "loading"
+                           else f"Model download failed: {model['error']}")
             elif model.get("installed", True) and not self.download_cancelled:
                 self.emit("model_ready", name=model.get("name") or model.get("id") or "The model")
             self.download_cancelled = False
+
+    def _track_preparation(self, model: dict, cli: Optional[HexCli]) -> str:
+        """Whether Hex's ``model.preparing`` is downloading the model or only
+        loading it into memory. ``hex status`` says neither (Hex keeps its
+        preparation stage to itself), so a model whose file ``hex model
+        status`` finds is loading: ``model use`` (verify, then load), or a
+        download that has finished. While a download runs its bytes grow;
+        the file is looked for again only when they stand still, since a
+        finished download's bytes stop at the model's size."""
+        preparing = model.get("preparing")
+        if not preparing or not isinstance(preparing, str):
+            self.preparation_model = self.preparation_bytes = None
+            return ""
+        received = model.get("downloaded_bytes")
+        received = received if isinstance(received, int) else 0
+        known = self.preparation if preparing == self.preparation_model else ""
+        if known != "loading" and (not known or received == self.preparation_bytes):
+            known = "loading" if self._on_disk(cli, preparing) else "downloading"
+        self.preparation_model, self.preparation_bytes = preparing, received
+        return known
+
+    @staticmethod
+    def _on_disk(cli: Optional[HexCli], model_id: str) -> bool:
+        if cli is None:
+            return False
+        result = cli.model_status(model_id)
+        found = model_file(result.reply) if result.ok else None
+        return bool(found and found[0])
 
     # -- Controller ------------------------------------------------------------
 
@@ -411,6 +449,9 @@ class HexDeck:
                 "listener": (status.get("listener") or {}).get("status", ""),
                 "capture": (status.get("capture") or {}).get("state", ""),
                 "model": status.get("model") or {},
+                # While model.preparing: "loading" (already downloaded) or
+                # "downloading"; empty otherwise.
+                "preparation": self.preparation,
                 "log": self.service.log_path,
                 # What Hex holds in memory, and whether it has an update.
                 "memory": status.get("memory_footprint_bytes"),
@@ -510,6 +551,8 @@ class HexDeck:
         if model.get("selected") or model["id"] in (report.get("id"), fallback.get("id")):
             return f"{name} is the model Hex uses. Choose another one first."
         if report.get("preparing"):
+            if self.preparation == "loading":
+                return "Hex is loading a model. Try again when it's ready."
             return "A model download is in progress. Try again when it finishes."
         source = str(model.get("source") or "")
         if source.startswith("found"):
