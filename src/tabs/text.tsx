@@ -1,6 +1,8 @@
-import { ButtonItem, DropdownItem, ToggleField } from "@decky/ui";
+import { ButtonItem, DialogButton, DropdownItem, Field, Focusable, TextField, ToggleField } from "@decky/ui";
+import { useEffect, useState } from "react";
 
-import { pasteAgain, truncate } from "../common";
+import { setConfig } from "../api";
+import { ENDING_NOTES, endingOptions, pasteAgain, truncate } from "../common";
 import { Loaded, typingWarning } from "../state";
 import { Vocabulary } from "./vocabulary";
 
@@ -49,6 +51,48 @@ function HexText({ data }: { data: Loaded }) {
   );
 }
 
+/** The "custom" ending's text, saved with Save or Enter. */
+function EndingText({ data }: { data: Loaded }) {
+  const { state, refresh } = data;
+  const saved = state.config.ending_text;
+  const [draft, setDraft] = useState(saved);
+  const [problem, setProblem] = useState("");
+  useEffect(() => setDraft(saved), [saved]);
+
+  const save = async () => {
+    const answer = await setConfig("ending_text", draft);
+    setProblem(answer.ok ? "" : answer.error ?? "Couldn't save the ending");
+    refresh();
+  };
+
+  return (
+    <Field
+      label="Custom ending"
+      description={problem || "Typed after each dictation, like “, ” or “ - ”. A–Z, digits and punctuation only."}
+      childrenLayout="below"
+      childrenContainerWidth="max"
+    >
+      <Focusable flow-children="horizontal" style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <TextField
+            value={draft}
+            placeholder=", "
+            onChange={(event) => { setDraft(event.target.value); setProblem(""); }}
+            onKeyDown={(event) => { if (event.key === "Enter") save(); }}
+          />
+        </div>
+        <DialogButton
+          style={{ width: "auto", minWidth: "90px", flex: "none" }}
+          disabled={draft === saved}
+          onClick={save}
+        >
+          Save
+        </DialogButton>
+      </Focusable>
+    </Field>
+  );
+}
+
 /** Where the text goes once it's heard. */
 export function TextTab({ data }: { data: Loaded }) {
   const { state, speak, update } = data;
@@ -72,18 +116,16 @@ export function TextTab({ data }: { data: Loaded }) {
         selectedOption={config.output}
         onChange={(option) => update("output", option.data)}
       />
-      <ToggleField
-        label="Press Enter after"
-        description="Sends a chat message straight away. A line break in what you said never presses Enter."
-        checked={config.press_enter}
-        onChange={(value) => update("press_enter", value)}
+      <DropdownItem
+        label="End with"
+        description={config.ending === "enter"
+          ? `${ENDING_NOTES.enter}. A line break in what you said never presses Enter.`
+          : ENDING_NOTES[config.ending]}
+        rgOptions={endingOptions(config)}
+        selectedOption={config.ending}
+        onChange={(option) => update("ending", option.data)}
       />
-      <ToggleField
-        label="Add a space after"
-        description="So the next dictation into the same field doesn't run into this one. Not when Enter is pressed."
-        checked={config.space_after}
-        onChange={(value) => update("space_after", value)}
-      />
+      {config.ending === "custom" && <EndingText data={data} />}
       {state.hex.running && <HexText data={data} />}
       {state.hex.running && (
         <ButtonItem

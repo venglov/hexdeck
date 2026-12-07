@@ -2,14 +2,17 @@ import { callable } from "@decky/api";
 
 export type Answer = { ok: boolean; error?: string; message?: string; [key: string]: unknown };
 
+export type Ending = "none" | "space" | "enter" | "custom";
+
 export type Config = {
   enabled: boolean;
   binding: string[];
   trigger_mode: "hold" | "toggle";
   output: "paste" | "type";
-  press_enter: boolean;
-  /** A space after the inserted text, unless Enter is pressed. */
-  space_after: boolean;
+  /** What follows the inserted text. */
+  ending: Ending;
+  /** The "custom" ending: A–Z only, as the virtual keyboard types it. */
+  ending_text: string;
   /** "" until chosen (the panel then follows Hex's saved language), "auto", or a language code. */
   speak_language: string;
   min_hold_ms: number;

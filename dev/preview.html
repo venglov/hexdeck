@@ -169,7 +169,7 @@
   const emit = (payload) => (listeners.hexdeck_event || []).forEach((fn) => fn(payload));
   const mock = {
     installed: true, external: false, recording: false, capture: null,
-    config: { enabled: true, binding: ["L4", "R4"], trigger_mode: "hold", output: "paste", press_enter: false, space_after: true,
+    config: { enabled: true, binding: ["L4", "R4"], trigger_mode: "hold", output: "paste", ending: "space", ending_text: "",
               min_hold_ms: 300, display: "auto", hide_hex_pill: true, notifications: true, hex_path: "", speak_language: "" },
     nomodel: false, broken: false, vocabulary: ["Novigrad", "Geralt", "Kaer Morhen"],
     model: { id: "parakeet_v3", language: "en" }, preparing: null, loading: false, downloaded: 0,
@@ -200,7 +200,10 @@
       install: mock.install, phase: mock.recording ? "recording" : "idle", last_text: mock.last_text, last_error: "",
       keyboard_shortcuts: [["option+space", "Alt + Space"], ["control+space", "Ctrl + Space"], ["f9", "F9"]].map(([value, label]) => ({ value, label })),
     }),
-    set_config: (key, value) => { mock.config[key] = value; return { ok: true, key, value }; },
+    set_config: (key, value) => {
+      if (key === "ending_text" && /[^\x20-\x7e]/.test(value)) return { ok: false, error: "The ending can only use what a US keyboard types: A-Z, digits and punctuation" };
+      mock.config[key] = value; return { ok: true, key, value };
+    },
     list_models: async () => {
       const { models, ...rest } = await catalog;
       return { ok: true, ...rest, disk_free: 21.4e9, models: models.map((m) => ({ ...m,

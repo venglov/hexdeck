@@ -2,7 +2,7 @@ import { Navigation, ProgressBar } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { Fragment } from "react";
 
-import { Answer, pasteLast } from "./api";
+import { Answer, Config, Ending, pasteLast } from "./api";
 
 export const toast = (body: string, title = "HexDeck") => toaster.toast({ title, body, duration: 3500 });
 
@@ -16,6 +16,21 @@ export const report = async (call: () => Promise<Answer>, done = "", failed = "T
 };
 
 /** Insert the last dictation again. */
+/** The "End with" choices; Custom shows its text once there is one. */
+export const endingOptions = (config: Config) => [
+  { data: "none" as Ending, label: "Nothing" },
+  { data: "space" as Ending, label: "A space" },
+  { data: "enter" as Ending, label: "Enter" },
+  { data: "custom" as Ending, label: config.ending_text ? `Custom: “${config.ending_text}”` : "Custom text" },
+];
+
+export const ENDING_NOTES: Record<Ending, string> = {
+  none: "The text only",
+  space: "So the next dictation doesn't run into this one",
+  enter: "Sends a chat message straight away",
+  custom: "Your own text after each dictation",
+};
+
 export const pasteAgain = () => report(pasteLast, "", "Couldn't insert the text again");
 
 /** The full-screen settings page, and the tab it opens on. */

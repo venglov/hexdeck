@@ -397,9 +397,9 @@ class HexDeck:
         if not result.ok:
             self._fail(f"Transcription failed: {result.message}")
             return
-        typed = text + " " if self._wants_space(text) else text
+        suffix, enter = self._ending(text)
         try:
-            dropped = self.keyboard.type(typed, self.config["press_enter"])
+            dropped = self.keyboard.type(text + suffix, enter)
         except OSError as error:
             self._fail(f"Couldn't type the text: {error.strerror or error}")
             return
@@ -434,37 +434,39 @@ class HexDeck:
         if text:
             self.last_text = text
         # Hex records the entry only after its paste, so with no entry of
-        # this dictation's nothing is known to be in and no space follows;
-        # a "send" entry is one Hex already pressed Return after.
+        # this dictation's nothing is known to be in and no text follows
+        # (Enter still does, as before); a "send" entry is one Hex already
+        # pressed Return after.
         if entry.get("kind") != "send":
-            self._space_after_paste(text)
-        self._press_enter_after_paste()
+            self._end_paste(text)
         self.emit("done", text=text)
 
-    def _wants_space(self, text: str) -> bool:
-        """Whether a space goes after ``text``: asked for, Enter isn't sent
-        (that ends the message), and the text doesn't end in one already."""
-        return self.config["space_after"] and not self.config["press_enter"] \
-            and bool(text) and not text[-1].isspace()
+    def _ending(self, text: str) -> tuple[str, bool]:
+        """What follows ``text`` (the ``ending`` setting): the characters
+        to type after it, and whether Enter is pressed. A space only when
+        the text doesn't end in one; nothing after no text but Enter."""
+        ending = self.config["ending"]
+        if ending == "enter":
+            return "", True
+        if not text:
+            return "", False
+        if ending == "space":
+            return ("" if text[-1].isspace() else " "), False
+        if ending == "custom":
+            return self.config["ending_text"], False
+        return "", False
 
-    def _space_after_paste(self, text: str) -> None:
-        if not self._wants_space(text):
+    def _end_paste(self, text: str) -> None:
+        """Type the ending after Hex's paste of ``text``."""
+        suffix, enter = self._ending(text)
+        if not suffix and not enter:
             return
         try:
+            # Give Hex's Ctrl+V a moment to land before the ending follows it.
             time.sleep(PASTE_SETTLE)
-            self.keyboard.type(" ")
+            self.keyboard.type(suffix, enter)
         except OSError as error:
-            self._fail(f"Couldn't add the space: {error.strerror or error}")
-
-    def _press_enter_after_paste(self) -> None:
-        if not self.config["press_enter"]:
-            return
-        try:
-            # Give Hex's Ctrl+V a moment to land before Enter follows it.
-            time.sleep(PASTE_SETTLE)
-            self.keyboard.type("", True)
-        except OSError as error:
-            self._fail(f"Couldn't press Enter: {error.strerror or error}")
+            self._fail(f"Couldn't type the ending: {error.strerror or error}")
 
     # -- RPC: state ------------------------------------------------------------
 
@@ -659,14 +661,15 @@ class HexDeck:
         if self.config["output"] == "type":
             if not self.last_text:
                 return failure("Nothing has been dictated yet")
+            suffix, enter = self._ending(self.last_text)
             try:
-                self.keyboard.type(self.last_text, self.config["press_enter"])
+                self.keyboard.type(self.last_text + suffix, enter)
             except OSError as error:
                 return failure(f"Couldn't type the text: {error.strerror or error}")
             return {"ok": True}
         answer = self._answer(self._cli_or_raise().paste_last())
         if answer["ok"]:
-            self._press_enter_after_paste()
+            self._end_paste(self.last_text)
         return answer
 
     # -- RPC: vocabulary -------------------------------------------------------

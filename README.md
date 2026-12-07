@@ -17,7 +17,8 @@ way, offers the one button that fixes it (*Install Hex*, *Choose a model*,
 - **Model**, to switch between the models you've downloaded, and its
   **Language** where the model takes one;
 - **Insert text by** *Pasting* (any language) or *Typing* (A–Z only, for
-  games that ignore paste), and **Press Enter after**;
+  games that ignore paste), and **End with** (a space, Enter, nothing, or
+  your own text);
 - **Try it** (a four-second test) and **Paste again** (inserts the last
   dictation once more if it missed the field).
 
@@ -42,9 +43,9 @@ way, offers the one button that fixes it (*Install Hex*, *Choose a model*,
 - **Controls**: the binding (back-grip presets, or record any 1–4 buttons
   by holding them; default **L4 + R4**), *Hold to talk* or *Press to start
   and stop*, and Hex's keyboard shortcut for an external keyboard.
-- **Text**: pasting or typing, Enter, **Add a space after** (on by default:
-  a space after each dictation, so the next one into the same field doesn't
-  run into it; skipped when Enter is pressed), Hex's *Clean up what I say* (English:
+- **Text**: pasting or typing, **End with** (a space by default, so the
+  next dictation into the same field doesn't run into this one; Enter, to
+  send a chat message; nothing; or a custom ending such as `, `), Hex's *Clean up what I say* (English:
   no ums, repeats or self-corrections), how Chinese is written when you speak
   it, and Hex's **vocabulary** (names and terms it should recognize): one
   row that opens a list where you add words and remove them with **A** or **X**.

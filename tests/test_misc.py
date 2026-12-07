@@ -55,6 +55,27 @@ def test_config_ignores_bad_saved_values(tmp_path):
     assert config["trigger_mode"] == "toggle"
 
 
+def test_ending_replaces_press_enter_and_space_after(tmp_path):
+    path = tmp_path / "settings.json"
+    assert Config(str(path))["ending"] == "space"
+    path.write_text(json.dumps({"press_enter": True}))
+    assert Config(str(path))["ending"] == "enter"
+    path.write_text(json.dumps({"press_enter": False, "space_after": False}))
+    config = Config(str(path))
+    assert config["ending"] == "none"
+    assert "press_enter" not in config.values
+    path.write_text(json.dumps({"press_enter": True, "ending": "custom"}))
+    assert Config(str(path))["ending"] == "custom"
+
+
+def test_a_custom_ending_must_be_typeable(tmp_path):
+    config = Config(str(tmp_path / "settings.json"))
+    assert config.set("ending_text", ", ") == ", "
+    for bad in ("ещё", "café", "x" * 41, 5):
+        with pytest.raises(ValueError):
+            config.set("ending_text", bad)
+
+
 # -- hex CLI parsing ------------------------------------------------------------
 
 def test_parse_reply_tolerates_log_lines():

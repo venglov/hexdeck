@@ -12,7 +12,7 @@ import {
   takeOverHex,
   testDictation,
 } from "./api";
-import { Bar, COLORS, Keys, STYLES, openPage, pasteAgain, report, truncate } from "./common";
+import { Bar, COLORS, ENDING_NOTES, Keys, STYLES, endingOptions, openPage, pasteAgain, report, truncate } from "./common";
 import { Loaded, typingWarning, useHexDeck } from "./state";
 import { Status, StatusAction, Tone, describe } from "./status";
 
@@ -230,11 +230,13 @@ export function Panel() {
             />
           </PanelSectionRow>
           <PanelSectionRow>
-            <ToggleField
-              label="Press Enter after"
-              description="Sends a chat message straight away"
-              checked={config.press_enter}
-              onChange={(value) => update("press_enter", value)}
+            <DropdownItem
+              label="End with"
+              description={ENDING_NOTES[config.ending]}
+              rgOptions={endingOptions(config).filter((option) =>
+                option.data !== "custom" || config.ending_text || config.ending === "custom")}
+              selectedOption={config.ending}
+              onChange={(option) => update("ending", option.data)}
             />
           </PanelSectionRow>
           {usable && (

@@ -138,7 +138,7 @@ def test_a_tap_shorter_than_the_minimum_is_cancelled(deck, home):
 def test_type_mode_types_the_transcript(deck, home):
     deck.refresh_session()
     deck.set_config("output", "type")
-    deck.set_config("press_enter", True)
+    deck.set_config("ending", "enter")
     deck._on_combo("press")
     deck.pressed_at -= 1
     deck._on_combo("release")
@@ -327,7 +327,7 @@ def test_remove_model_leaves_other_apps_files_alone(deck, home):
 
 def test_enter_follows_a_paste_when_asked(deck, home):
     deck.refresh_session()
-    deck.set_config("press_enter", True)
+    deck.set_config("ending", "enter")
     deck._report_pasted()
     assert deck.keyboard.typed == [("", True)]
     assert deck.events[-1] == {"kind": "done", "text": "Hello from Hex.", "notify": True}
@@ -388,8 +388,8 @@ def test_a_space_follows_a_paste_once_hex_has_recorded_it(deck, home):
 
 
 @pytest.mark.parametrize("config, hex_state", [
-    ({"press_enter": True}, {}),             # Enter sends the message instead
-    ({"space_after": False}, {}),
+    ({"ending": "enter"}, {}),               # Enter sends the message instead
+    ({"ending": "none"}, {}),
     ({}, {"no_speech": True}),               # nothing was pasted
     ({}, {"history_lag": True}),             # no sign the paste landed
     ({}, {"transcript": "Hello there. "}),  # already ends with a space
@@ -404,7 +404,7 @@ def test_no_space_after_a_paste(deck, home, monkeypatch, config, hex_state):
     dictate(deck)
     wait_for_done(deck)
     assert (" ", False) not in deck.keyboard.typed
-    assert deck.keyboard.typed == ([("", True)] if config.get("press_enter") else [])
+    assert deck.keyboard.typed == ([("", True)] if config.get("ending") == "enter" else [])
 
 
 def test_type_mode_types_a_space_after_the_text(deck, home):
@@ -413,10 +413,10 @@ def test_type_mode_types_a_space_after_the_text(deck, home):
     dictate(deck)
     assert deck.keyboard.typed == [("Hello from Hex. ", False)]
     assert deck.last_text == deck.events[-1]["text"] == "Hello from Hex."
-    deck.set_config("space_after", False)
+    deck.set_config("ending", "none")
     dictate(deck)
     assert deck.keyboard.typed[-1] == ("Hello from Hex.", False)
-    deck.set_config("space_after", True)
+    deck.set_config("ending", "space")
     write_fake_state(home, no_speech=True)
     dictate(deck)
     assert len(deck.keyboard.typed) == 2
@@ -432,7 +432,7 @@ def test_paste_again_uses_hex_or_the_keyboard(deck, home):
     assert not deck.paste_last()["ok"]  # nothing dictated yet
     deck.last_text = "Once more"
     assert deck.paste_last()["ok"]
-    assert deck.keyboard.typed == [("Once more", False)]
+    assert deck.keyboard.typed == [("Once more ", False)]  # with the ending
 
 
 def test_a_finished_download_is_announced(deck, home):
@@ -541,3 +541,29 @@ def test_state_reports_memory_and_the_model_list_free_space(deck):
     assert deck.set_config("speak_language", "de")["value"] == "de"
     with pytest.raises(ValueError):
         deck.set_config("speak_language", "klingon")
+
+
+def test_a_custom_ending_follows_the_text(deck, home):
+    deck.refresh_session()
+    deck.set_config("ending", "custom")
+    deck.set_config("ending_text", ", ")
+    dictate(deck)
+    wait_for_done(deck)
+    assert deck.keyboard.typed == [(", ", False)]  # after Hex's paste
+    deck.set_config("output", "type")
+    dictate(deck)
+    assert deck.keyboard.typed[-1] == ("Hello from Hex., ", False)
+    deck.set_config("ending_text", "")
+    dictate(deck)
+    assert deck.keyboard.typed[-1] == ("Hello from Hex.", False)
+
+
+def test_paste_again_ends_like_a_dictation(deck, home):
+    deck.refresh_session()
+    deck.set_config("output", "type")
+    dictate(deck)
+    assert deck.paste_last()["ok"]
+    assert deck.keyboard.typed[-1] == ("Hello from Hex. ", False)
+    deck.set_config("ending", "enter")
+    assert deck.paste_last()["ok"]
+    assert deck.keyboard.typed[-1] == ("Hello from Hex.", True)
