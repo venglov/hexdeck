@@ -151,7 +151,7 @@ export function Panel() {
     );
   }
   const data = loading as Loaded;
-  const { state, models, selected, preparing, speak, update, choose } = data;
+  const { state, models, selected, preparing, preparation, speak, update, choose } = data;
   const { config, hex, session } = state;
   const status = describe(state, models);
   const downloaded = models.filter((model) => model.installed || model.selected);
@@ -193,7 +193,9 @@ export function Panel() {
               label="Model"
               menuLabel="Downloaded models"
               disabled={!!preparing}
-              description={selected ? [selected.wait, languageSummary(selected)].filter(Boolean).join(" · ") : "None chosen yet"}
+              description={preparation
+                ? `${preparation.loading ? "Loading" : "Downloading"} ${preparation.name}…`
+                : selected ? [selected.wait, languageSummary(selected)].filter(Boolean).join(" · ") : "None chosen yet"}
               rgOptions={[
                 ...downloaded.map((model) => ({ data: model.id, label: model.name })),
                 { data: BROWSE, label: "Browse all models…" },

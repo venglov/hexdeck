@@ -44,6 +44,8 @@ export type State = {
     listener: string;
     capture: string;
     model: HexModelReport;
+    /** While model.preparing: "loading" a model already downloaded into memory, or "downloading" one. */
+    preparation?: "loading" | "downloading" | "";
     log: string;
     /** Bytes Hex holds in memory, when it says. */
     memory?: number | null;

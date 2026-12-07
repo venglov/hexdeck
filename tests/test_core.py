@@ -456,6 +456,47 @@ def test_a_cancelled_download_is_not_announced(deck, home):
     assert "model_ready" not in kinds(deck)
 
 
+def test_a_downloaded_model_is_loading_not_downloading(deck, home):
+    deck.refresh_session()
+    write_fake_state(home, slow_models=True)
+    (home / ".local" / "share" / "hex" / "models" / "whisper_large_v3_turbo.gguf").write_text("gguf")
+    answer = deck.select_model("whisper_large_v3_turbo")
+    assert answer["ok"] and not answer["downloading"]
+    assert "model use whisper_large_v3_turbo DISPLAY=:1" in calls(home)
+    state = deck.get_state()["hex"]
+    assert state["model"]["preparing"] == "whisper_large_v3_turbo"
+    assert state["preparation"] == "loading"
+    # Loaded: Hex uses it now.
+    write_fake_state(home, preparing=None, model="whisper_large_v3_turbo")
+    deck.refresh_status(force=True)
+    assert deck.get_state()["hex"]["preparation"] == ""
+    assert kinds(deck).count("model_ready") == 1
+
+
+def test_a_download_turns_to_loading_once_the_file_is_there(deck, home):
+    deck.refresh_session()
+    write_fake_state(home, slow_models=True)
+    answer = deck.select_model("nemotron_3_5_asr")
+    assert answer["ok"] and answer["downloading"]
+    assert deck.get_state()["hex"]["preparation"] == "downloading"
+    checks = calls(home).count("model status nemotron_3_5_asr DISPLAY=:1")
+    # While the bytes grow, the download goes on: no need to look for the file.
+    for received in (1000, 2000):
+        write_fake_state(home, downloaded_bytes=received)
+        deck.refresh_status(force=True)
+        assert deck.preparation == "downloading"
+    assert calls(home).count("model status nemotron_3_5_asr DISPLAY=:1") == checks
+    # The bytes stand still: Hex is verifying the download, then loading it.
+    deck.refresh_status(force=True)
+    assert deck.get_state()["hex"]["preparation"] == "downloading"
+    (home / ".local" / "share" / "hex" / "models" / "nemotron_3_5_asr.gguf").write_text("gguf")
+    deck.refresh_status(force=True)
+    assert deck.get_state()["hex"]["preparation"] == "loading"
+    assert deck.cancel_model_download()["ok"]
+    deck.refresh_status(force=True)
+    assert deck.get_state()["hex"]["preparation"] == ""
+
+
 def test_hex_settings_come_with_hex_choices(deck, home):
     deck.refresh_session()
     answer = deck.get_hex_settings()

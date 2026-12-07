@@ -172,7 +172,7 @@
     config: { enabled: true, binding: ["L4", "R4"], trigger_mode: "hold", output: "paste", press_enter: false, space_after: true,
               min_hold_ms: 300, display: "auto", hide_hex_pill: true, notifications: true, hex_path: "", speak_language: "" },
     nomodel: false, broken: false, vocabulary: ["Novigrad", "Geralt", "Kaer Morhen"],
-    model: { id: "parakeet_v3", language: "en" }, preparing: null, downloaded: 0,
+    model: { id: "parakeet_v3", language: "en" }, preparing: null, loading: false, downloaded: 0,
     installed_models: ["parakeet_v3", "whisper_large_v3_turbo"], hex: { dictation_hotkey: "option+space", sound_effects: true, microphone: "system-default",
            avoid_bluetooth_microphone: true, recording_audio_behavior: "nothing",
            clean_up_what_i_say: true, chinese_script: "simplified", cjk_spacing: true },
@@ -194,6 +194,7 @@
              listener: mock.nomodel ? "Waiting for setup" : "Listening", capture: mock.recording ? "recording" : "idle",
              model: { id: mock.model.id, name: MODELS.find((m) => m.id === mock.model.id)?.name ?? mock.model.id, language: mock.model.language,
                       installed: !mock.nomodel, preparing: mock.preparing, downloaded_bytes: mock.downloaded, error: null },
+             preparation: mock.preparing ? (mock.loading ? "loading" : "downloading") : "",
              log: "/home/deck/homebrew/logs/HexDeck/hex-service.log" },
       controller: { device: "/dev/hidraw2", error: "", held: mock.recording ? mock.config.binding : [] },
       install: mock.install, phase: mock.recording ? "recording" : "idle", last_text: mock.last_text, last_error: "",
@@ -210,7 +211,16 @@
       if (mock.nomodel) { mock.nomodel = false; mock.installed_models = []; }
       const choices = MODELS.find((m) => m.id === id).language_choices;
       mock.model = { id, language: language || (choices.includes(mock.model.language) ? mock.model.language : choices[0]) };
-      if (!installed) {
+      // A downloaded model loads for a few seconds (Hex: up to half a minute).
+      mock.loading = installed;
+      if (installed) {
+        mock.preparing = id; mock.downloaded = 0;
+        setTimeout(() => {
+          if (mock.preparing !== id) return;
+          mock.preparing = null;
+          emit({ kind: "model_ready", name: MODELS.find((m) => m.id === id).name, notify: true });
+        }, 4000);
+      } else {
         mock.preparing = id; mock.downloaded = 0;
         const timer = setInterval(() => {
           const total = sizeBytes(MODELS.find((m) => m.id === id).size);
