@@ -458,8 +458,8 @@
     "fil"
    ],
    "description": "Chinese and 29 more, and it reads your vocabulary",
-   "wait": "6\u201312 s wait",
-   "wait_seconds": 12.0
+   "wait": "2\u20133 s wait",
+   "wait_seconds": 3.0
   },
   {
    "id": "qwen3_asr_1_7b",
@@ -566,8 +566,8 @@
     "fil"
    ],
    "description": "More accurate in Chinese and 29 more, and it reads your vocabulary",
-   "wait": "10\u201320 s wait",
-   "wait_seconds": 20.0
+   "wait": "3\u20135 s wait",
+   "wait_seconds": 5.3
   },
   {
    "id": "qwencleo_asr_1_7b",
@@ -586,8 +586,8 @@
     "ar"
    ],
    "description": "Egyptian Arabic, mixed with English",
-   "wait": "10\u201320 s wait",
-   "wait_seconds": 20.0
+   "wait": "3\u20135 s wait",
+   "wait_seconds": 5.3
   },
   {
    "id": "ivrit_whisper_large_v3_turbo",
@@ -1228,6 +1228,10 @@
    [
     "whisper_large_v3_turbo",
     "recommended"
+   ],
+   [
+    "qwen3_asr06_b",
+    "fastest"
    ]
   ],
   "sv": [
@@ -1316,6 +1320,10 @@
    [
     "whisper_large_v3_turbo",
     "recommended"
+   ],
+   [
+    "qwen3_asr06_b",
+    "fastest"
    ]
   ],
   "th": [
@@ -1328,6 +1336,10 @@
    [
     "whisper_large_v3_turbo",
     "recommended"
+   ],
+   [
+    "qwen3_asr06_b",
+    "fastest"
    ]
   ],
   "he": [
@@ -1420,12 +1432,20 @@
    [
     "whisper_large_v3_turbo",
     "recommended"
+   ],
+   [
+    "qwen3_asr06_b",
+    "fastest"
    ]
   ],
   "fil": [
    [
     "whisper_large_v3_turbo",
     "recommended"
+   ],
+   [
+    "qwen3_asr06_b",
+    "fastest"
    ]
   ],
   "km": [

@@ -11,10 +11,11 @@ This module fills that in so a model can be judged before it is downloaded:
   talking, as a range. These are HexDeck's estimates, not Hex's. Hex's
   ``realtime`` figures (``ModelDefinition::realtime`` in
   ``src/transcription/models.rs``) were timed on fast desktop GPUs, and the
-  Deck's APU, usually busy with a game, is several times slower. Two kinds
-  of model were timed on a Deck (Parakeet v3 and Orukeet: 1-2 s; Whisper
-  large-v3-turbo: up to 10 s), and the rest are scaled from Hex's figures
-  by how their architecture slows down there (see the table);
+  Deck's APU, usually busy with a game, is slower. Three kinds of model
+  were timed on a Deck (Parakeet v3 and Orukeet: 1-2 s; Qwen3-ASR 0.6B: up
+  to 3 s; Whisper large-v3-turbo: up to 10 s), and the rest are scaled
+  from Hex's figures by how their architecture slows down there (see the
+  table);
 * ``recommendations``: the picks per language with their badges. They
   follow Hex's (``choices_for_runtime`` in ``models.rs``): a model made for
   the language comes first (GigaAM for Russian, NB-Whisper for Norwegian,
@@ -60,15 +61,15 @@ BLURBS = {
 # low with nothing else running, high with a game running. The label gives
 # them in whole seconds ("1–2 s wait"), and ``wait_seconds`` is the high end.
 #
-# Calibration, timed on a Deck: Parakeet v3 and Orukeet take 1-2 s, Whisper
-# large-v3-turbo up to ~10 s. Hex's desktop figures for them are 30 s / ~33x
-# = 0.9 s and 30 s / ~19x = 1.6 s, so the Deck is about 2.2 times slower for
-# transducer and CTC models (Parakeet, GigaAM, Granite, SenseVoice), which
-# write the text in one pass over the audio, and about 6.3 times slower for
-# models with an autoregressive text decoder (Whisper, Qwen), which write
-# it one word piece at a time. Every other model is Hex's 30 s / realtime
-# times its family's factor (the high end), with the low end half of that.
-# Hex's figure already carries the model's size; the factor carries its
+# Calibration, timed on a Deck: Parakeet v3 and Orukeet take 1-2 s,
+# Qwen3-ASR 0.6B up to 3 s, Whisper large-v3-turbo up to ~10 s. Hex's
+# desktop figures for them are 30 s / ~33x = 0.9 s, 30 s / ~16x = 1.9 s and
+# 30 s / ~19x = 1.6 s, so the Deck is about 2.2 times slower for transducer
+# and CTC models (Parakeet, GigaAM, Granite, SenseVoice), about 1.6 times
+# for Qwen, and about 6.3 times for Whisper, whose big encoder and decoder
+# run slowly on the Deck. Every other model is Hex's 30 s / realtime times
+# its family's factor (the high end), with the low end half of that. Hex's
+# figure already carries the model's size; the factor carries its
 # architecture.
 DECK_WAIT = {
     # Transducer and CTC models: Hex's wait x2.2.
@@ -82,14 +83,15 @@ DECK_WAIT = {
     "gigaam_v3": (0.8, 1.6),                      # Hex ~40x
     "granite_speech_5": (1.3, 2.6),               # Hex ~25x
     "sense_voice_small": (0.45, 0.9),             # Hex ~72x
-    # Autoregressive decoders: Hex's wait x6.3.
+    # Whisper: Hex's wait x6.3.
     "whisper_large_v3_turbo": (5.0, 10.0),        # Hex ~19x; timed on a Deck
     "ivrit_whisper_large_v3_turbo": (5.0, 10.0),  # Hex ~19x
     "nb_whisper_medium": (5.5, 11.0),             # Hex ~17x
     "kb_whisper_medium": (5.5, 11.0),             # Hex ~17x
-    "qwen3_asr06_b": (6.0, 12.0),                 # Hex ~16x
-    "qwen3_asr_1_7b": (10.0, 20.0),               # Hex ~9x
-    "qwencleo_asr_1_7b": (10.0, 20.0),            # Hex ~9x
+    # Qwen: Hex's wait x1.6.
+    "qwen3_asr06_b": (1.5, 3.0),                  # Hex ~16x; timed on a Deck
+    "qwen3_asr_1_7b": (2.7, 5.3),                 # Hex ~9x
+    "qwencleo_asr_1_7b": (2.7, 5.3),              # Hex ~9x
     # Hex's "73x" for it carries no "~", unlike the figures Hex timed, and
     # would make this 2B model faster than Parakeet's 0.6B. Scaled from
     # Parakeet instead: a Conformer too, with 3.3 times its weights and a
@@ -159,8 +161,10 @@ _ROUTING = {
 }
 # Qwen lists these, but Hex sends them to Whisper, and on the Deck Qwen
 # would be no faster.
+# Hex routes them to Whisper because Qwen makes more mistakes in them; Qwen
+# 0.6B stays as the much quicker choice on the Deck.
 for _code in ("tr", "ms", "fil", "fa", "mk"):
-    _ROUTING[_code] = (("whisper_large_v3_turbo", RECOMMENDED),)
+    _ROUTING[_code] = (("whisper_large_v3_turbo", RECOMMENDED), ("qwen3_asr06_b", FASTEST))
 
 
 def recommendations(language: str) -> list:

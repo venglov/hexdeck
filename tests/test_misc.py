@@ -222,8 +222,8 @@ def test_model_facts_give_deck_waits():
     assert model_facts({"id": "parakeet_v2"})["wait"] == "1 s wait"
     assert model_facts({"id": "sense_voice_small"})["wait"] == "Under 1 s wait"
     assert model_facts({"id": "kb_whisper_medium"})["wait"] == "6–11 s wait"
-    assert model_facts({"id": "qwen3_asr06_b"})["wait"] == "6–12 s wait"
-    assert model_facts({"id": "qwen3_asr_1_7b"})["wait"] == "10–20 s wait"
+    assert model_facts({"id": "qwen3_asr06_b"})["wait"] == "2–3 s wait"  # timed on a Deck
+    assert model_facts({"id": "qwen3_asr_1_7b"})["wait"] == "3–5 s wait"
     assert model_facts({"id": "cohere_transcribe"})["wait"] == "3–7 s wait"
     assert model_facts({"id": "nemotron_3_5_asr"})["wait"] == "No wait"
     assert model_facts({"id": "parakeet_unified_en"})["wait_seconds"] == 0.0
@@ -260,7 +260,8 @@ def test_recommendations_put_the_language_model_first():
     assert recommendations("th") == [["qwen3_asr06_b", "recommended"]]  # Qwen's languages
     # Whisper only where nothing faster knows the language (or Hex sends it there).
     assert recommendations("bn") == [["whisper_large_v3_turbo", "recommended"]]
-    assert recommendations("tr") == [["whisper_large_v3_turbo", "recommended"]]
+    # Hex sends these to Whisper (Qwen makes more mistakes in them); Qwen is the quick choice.
+    assert recommendations("tr") == [["whisper_large_v3_turbo", "recommended"], ["qwen3_asr06_b", "fastest"]]
     whisper_only = {"bn", "km", "az", "ca", "tr", "ms", "fil", "fa", "mk"}
     picks = all_recommendations()
     assert len(picks) == 46
