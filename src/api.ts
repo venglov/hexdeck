@@ -81,8 +81,10 @@ export type HexModel = {
   supported_languages: string[];
   /** Hex's picker line for it; empty for a model Hex has none for (catalog.py). */
   description: string;
-  /** "No wait" / "Under 1 s wait" / "2 s wait" after 30 s of talking; null when unknown. */
+  /** The wait on a Steam Deck after 30 s of talking, HexDeck's estimate:
+   *  "No wait" / "Under 1 s wait" / "1 s wait" / "5–10 s wait"; null when unknown. */
   wait: string | null;
+  /** The high end of that wait in seconds, for sorting. */
   wait_seconds?: number | null;
   /** Whether the model reads Hex's vocabulary: prompt | bias | none, when Hex says. */
   vocabulary?: string;

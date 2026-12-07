@@ -25,9 +25,16 @@ way, offers the one button that fixes it (*Install Hex*, *Choose a model*,
 
 - **Models**: say which language you speak (any language until you do) and
   the picks for it appear as cards (*Recommended*, *Fewest wrong words*,
-  *Reads your vocabulary*, …): Parakeet v3 and Orukeet wherever they
-  understand the language, Hex's own picks elsewhere. They're followed by the other models that understand it, with their
-  wait, languages and size in columns. **A** uses or downloads a model, **X**
+  *Reads your vocabulary*, …). As in Hex, a model made for your language
+  comes first (GigaAM for Russian, KB-Whisper for Swedish, NB-Whisper for
+  Norwegian, ivrit.ai for Hebrew, Qwen for Chinese, …); elsewhere Parakeet v3
+  and Orukeet lead. Whisper large-v3-turbo is picked only for languages
+  nothing else knows, because it is slow on the Deck. The cards are followed
+  by the other models that understand the language, with their wait,
+  languages and size in columns. The wait is HexDeck's estimate for a Deck
+  after 30 s of talking, from idle to running a game ("1–2 s wait" for
+  Parakeet, "5–10 s wait" for Whisper), timed for those two and scaled from
+  Hex's desktop figures for the rest. **A** uses or downloads a model, **X**
   deletes it (after a confirmation), **Y** shows every language it knows.
   Downloads run in the background with progress in the row and in the
   panel, and a notification when the model is ready. Models for other
@@ -142,7 +149,7 @@ Layout:
 | `py_modules/hexdeck/hexcli.py` | Runs `hex … --json` as the desktop user |
 | `py_modules/hexdeck/session.py` | Desktop account, environment, Gamescope display discovery |
 | `py_modules/hexdeck/controller.py`, `deck_hid.py` | Controller reader, combo detection, binding capture |
-| `py_modules/hexdeck/languages.py`, `catalog.py` | What Hex's picker says about each model (languages, descriptions, wait, picks), mirrored from Hex |
+| `py_modules/hexdeck/languages.py`, `catalog.py` | What Hex's picker says about each model (languages, descriptions, picks), mirrored from Hex, and the wait on a Deck |
 | `py_modules/hexdeck/installer.py`, `ed25519.py` | Verified Hex install |
 | `py_modules/hexdeck/typer.py` | uinput virtual keyboard |
 | `src/panel.tsx`, `status.ts` | Quick Access panel and its status card |
