@@ -71,9 +71,9 @@ def running():
         return False
 
 
-def reply(code, **fields):
+def reply(exit_code, **fields):
     print(json.dumps({"version": 4, **fields}))
-    sys.exit(code)
+    sys.exit(exit_code)
 
 
 args = [a for a in sys.argv[1:] if a != "--json"]
@@ -140,13 +140,18 @@ if args[:1] == ["dictation"]:
         if "--print" in args:
             if not was:
                 reply(1, status="error", code="not-recording", message="Nothing is recording")
-            reply(0, status="transcript", text="Hello from Hex.")
+            if state.get("no_speech"):
+                reply(4, status="error", code="no-speech", message="no speech was recorded; nothing to print")
+            reply(0, status="transcript", text=state.get("transcript", "Hello from Hex."))
         # Hex records the dictation in History once it has pasted it; with
-        # `history_lag` the entry isn't on disk yet when HexDeck reads it.
-        if was and not state.get("history_lag"):
+        # `history_lag` the entry isn't on disk yet when HexDeck reads it,
+        # and with `no_speech` nothing is pasted or recorded. `sent` is Hex
+        # pressing Return after the paste itself (YOLO send).
+        if was and not state.get("history_lag") and not state.get("no_speech"):
             history = state.setdefault("history", [])
             history.insert(0, {"id": len(history) + 1, "timestamp_ms": int(time.time() * 1000),
-                               "kind": "dictation", "final_text": "Pasted by Hex."})
+                               "kind": "send" if state.get("sent") else "dictation",
+                               "final_text": state.get("transcript", "Pasted by Hex.")})
             save(state)
         reply(0, status="done", message="Transcribing", changed=True)
 if args[:2] == ["model", "list"]:

@@ -8,6 +8,8 @@ export type Config = {
   trigger_mode: "hold" | "toggle";
   output: "paste" | "type";
   press_enter: boolean;
+  /** A space after the inserted text, unless Enter is pressed. */
+  space_after: boolean;
   /** "" until chosen (the panel then follows Hex's saved language), "auto", or a language code. */
   speak_language: string;
   min_hold_ms: number;

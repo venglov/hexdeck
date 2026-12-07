@@ -35,7 +35,9 @@ way, offers the one button that fixes it (*Install Hex*, *Choose a model*,
 - **Controls**: the binding (back-grip presets, or record any 1–4 buttons
   by holding them; default **L4 + R4**), *Hold to talk* or *Press to start
   and stop*, and Hex's keyboard shortcut for an external keyboard.
-- **Text**: pasting or typing, Enter, Hex's *Clean up what I say* (English:
+- **Text**: pasting or typing, Enter, **Add a space after** (on by default:
+  a space after each dictation, so the next one into the same field doesn't
+  run into it; skipped when Enter is pressed), Hex's *Clean up what I say* (English:
   no ums, repeats or self-corrections), how Chinese is written when you speak
   it, and Hex's **vocabulary** (names and terms it should recognize): one
   row that opens a list where you add words and remove them with **A** or **X**.

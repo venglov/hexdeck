@@ -78,6 +78,12 @@ export function TextTab({ data }: { data: Loaded }) {
         checked={config.press_enter}
         onChange={(value) => update("press_enter", value)}
       />
+      <ToggleField
+        label="Add a space after"
+        description="So the next dictation into the same field doesn't run into this one. Not when Enter is pressed."
+        checked={config.space_after}
+        onChange={(value) => update("space_after", value)}
+      />
       {state.hex.running && <HexText data={data} />}
       {state.hex.running && (
         <ButtonItem

@@ -7,7 +7,7 @@ import time
 import pytest
 
 from hexdeck import core as core_module
-from hexdeck.core import HexDeck, last_history_text
+from hexdeck.core import HexDeck, entry_text, last_history_entry
 from hexdeck.hexcli import HexCli
 from hexdeck.service import HexService
 from hexdeck.session import Account, DisplayChoice
@@ -210,14 +210,15 @@ def test_desktop_mode_never_starts_hex(deck, home, monkeypatch):
     assert not any(line.startswith("service") for line in calls(home))
 
 
-def test_last_history_text():
-    assert last_history_text({"entries": [{"text": "hi"}]}) == "hi"
-    assert last_history_text({"value": [{"final": "yo"}]}) == "yo"
-    assert last_history_text({}) == ""
+def test_last_history_entry():
+    assert entry_text(last_history_entry({"entries": [{"text": "hi"}]})) == "hi"
+    assert entry_text(last_history_entry({"value": [{"final": "yo"}]})) == "yo"
+    assert last_history_entry({}) == {}
     # Hex 3.6's rows; one recorded before the dictation started is an older one.
-    row = {"entries": [{"id": 7, "timestamp_ms": 5000, "final_text": "new"}]}
-    assert last_history_text(row, since_ms=4000) == "new"
-    assert last_history_text(row, since_ms=6000) is None
+    row = {"entries": [{"id": 7, "timestamp_ms": 5000, "kind": "send", "final_text": "new"}]}
+    assert last_history_entry(row, since_ms=4000)["kind"] == "send"
+    assert entry_text(last_history_entry(row, since_ms=4000)) == "new"
+    assert last_history_entry(row, since_ms=6000) is None
 
 
 def fake_state(home):
@@ -360,6 +361,66 @@ def test_a_paste_never_reports_the_previous_dictation(deck, home, monkeypatch):
     assert deck.events[-1] == {"kind": "done", "text": "", "notify": True}
     assert deck.last_text == ""
     assert sum(line.startswith("history ") for line in calls(home)) == 2
+
+
+def dictate(deck):
+    deck._job_start(deck.cli)
+    deck._job_stop(deck.cli)
+
+
+def test_a_space_follows_a_paste_once_hex_has_recorded_it(deck, home):
+    deck.refresh_session()
+    last_call_when_typed = []
+    record = deck.keyboard.type
+
+    def typing(text, press_enter=False):
+        last_call_when_typed.append(calls(home)[-1])
+        return record(text, press_enter)
+
+    deck.keyboard.type = typing
+    dictate(deck)
+    wait_for_done(deck)
+    assert deck.keyboard.typed == [(" ", False)]
+    # Only after History shows this dictation, which Hex writes after its paste.
+    assert last_call_when_typed == ["history --limit 1 DISPLAY=:1"]
+    assert deck.events[-1]["text"] == "Pasted by Hex."
+    assert deck.last_text == "Pasted by Hex."
+
+
+@pytest.mark.parametrize("config, hex_state", [
+    ({"press_enter": True}, {}),             # Enter sends the message instead
+    ({"space_after": False}, {}),
+    ({}, {"no_speech": True}),               # nothing was pasted
+    ({}, {"history_lag": True}),             # no sign the paste landed
+    ({}, {"transcript": "Hello there. "}),  # already ends with a space
+    ({}, {"sent": True}),                    # Hex pressed Return itself
+])
+def test_no_space_after_a_paste(deck, home, monkeypatch, config, hex_state):
+    monkeypatch.setattr(core_module, "HISTORY_ATTEMPTS", 2)
+    deck.refresh_session()
+    for key, value in config.items():
+        deck.set_config(key, value)
+    write_fake_state(home, **hex_state)
+    dictate(deck)
+    wait_for_done(deck)
+    assert (" ", False) not in deck.keyboard.typed
+    assert deck.keyboard.typed == ([("", True)] if config.get("press_enter") else [])
+
+
+def test_type_mode_types_a_space_after_the_text(deck, home):
+    deck.refresh_session()
+    deck.set_config("output", "type")
+    dictate(deck)
+    assert deck.keyboard.typed == [("Hello from Hex. ", False)]
+    assert deck.last_text == deck.events[-1]["text"] == "Hello from Hex."
+    deck.set_config("space_after", False)
+    dictate(deck)
+    assert deck.keyboard.typed[-1] == ("Hello from Hex.", False)
+    deck.set_config("space_after", True)
+    write_fake_state(home, no_speech=True)
+    dictate(deck)
+    assert len(deck.keyboard.typed) == 2
+    assert deck.events[-1]["kind"] == "nothing"
 
 
 def test_paste_again_uses_hex_or_the_keyboard(deck, home):

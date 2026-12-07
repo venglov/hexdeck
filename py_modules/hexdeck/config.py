@@ -33,6 +33,10 @@ DEFAULTS: dict[str, Any] = {
     "output": "paste",
     # Press Enter once the text is in, whichever way it got there.
     "press_enter": False,
+    # Leave a space after the inserted text, so the next dictation into the
+    # same field doesn't run into it (Hex adds none on X11). Not when Enter
+    # is pressed: the message is gone by then.
+    "space_after": True,
     # The language the player speaks ("auto": whichever, detect it), which
     # orders the model list and goes to a model that takes a language.
     # Empty until chosen, which the panel treats as "auto".
