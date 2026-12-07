@@ -13,7 +13,7 @@ import {
   testDictation,
 } from "./api";
 import { Bar, COLORS, Keys, STYLES, openPage, pasteAgain, report, truncate } from "./common";
-import { Loaded, useHexDeck } from "./state";
+import { Loaded, typingWarning, useHexDeck } from "./state";
 import { Status, StatusAction, Tone, describe } from "./status";
 
 const TONE_COLORS: Record<Tone, string> = {
@@ -151,7 +151,7 @@ export function Panel() {
     );
   }
   const data = loading as Loaded;
-  const { state, models, selected, preparing, update, choose } = data;
+  const { state, models, selected, preparing, speak, update, choose } = data;
   const { config, hex, session } = state;
   const status = describe(state, models);
   const downloaded = models.filter((model) => model.installed || model.selected);
@@ -216,10 +216,12 @@ export function Panel() {
           <PanelSectionRow>
             <DropdownItem
               label="Insert text by"
-              description={config.output === "paste" ? "Any language" : "For games that ignore paste"}
+              description={config.output === "paste"
+                ? "Any language"
+                : typingWarning(speak) || "No accents or non-Latin scripts"}
               rgOptions={[
                 { data: "paste", label: "Pasting" },
-                { data: "type", label: "Typing" },
+                { data: "type", label: "Typing (A–Z only)" },
               ]}
               selectedOption={config.output}
               onChange={(option) => update("output", option.data)}

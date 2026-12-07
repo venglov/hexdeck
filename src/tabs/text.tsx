@@ -1,7 +1,7 @@
 import { ButtonItem, DropdownItem, ToggleField } from "@decky/ui";
 
 import { pasteAgain, truncate } from "../common";
-import { Loaded } from "../state";
+import { Loaded, typingWarning } from "../state";
 import { Vocabulary } from "./vocabulary";
 
 /** How Hex writes Chinese (`chinese_script`), by its setting values. */
@@ -51,7 +51,7 @@ function HexText({ data }: { data: Loaded }) {
 
 /** Where the text goes once it's heard. */
 export function TextTab({ data }: { data: Loaded }) {
-  const { state, update } = data;
+  const { state, speak, update } = data;
   const { config } = state;
 
   return (
@@ -60,10 +60,14 @@ export function TextTab({ data }: { data: Loaded }) {
         label="Insert text by"
         description={config.output === "paste"
           ? "Hex pastes the text, in any language"
-          : "Types on a virtual US keyboard, for games that ignore paste. Accents are dropped."}
+          : [
+            "Types on a virtual US keyboard, for games that ignore paste. Only A–Z, digits and punctuation:"
+              + " accents are dropped (é → e), other scripts like Cyrillic or Chinese are skipped.",
+            typingWarning(speak),
+          ].filter(Boolean).join(" ")}
         rgOptions={[
-          { data: "paste", label: "Pasting (Hex)" },
-          { data: "type", label: "Typing (US keyboard)" },
+          { data: "paste", label: "Pasting (Hex, any language)" },
+          { data: "type", label: "Typing (US keyboard, A–Z only)" },
         ]}
         selectedOption={config.output}
         onChange={(option) => update("output", option.data)}
