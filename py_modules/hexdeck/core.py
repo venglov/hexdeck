@@ -36,6 +36,7 @@ from .hexcli import (EXIT_NO_SPEECH, EXIT_NOT_RUNNING, EXIT_OK, HexCli, HexResul
 from .installer import Installer
 from .languages import LANGUAGE_NAMES, language_info
 from .model_files import RemoveError, remove_model_files
+from .older_hex import fill_in
 from .service import HexService
 from .session import Account, DisplayChoice, detect_display, find_account
 from .typer import VirtualKeyboard
@@ -58,6 +59,9 @@ REPORT_TIMEOUT = 60.0
 # While a model's bytes stand still, how often HexDeck asks ``hex model
 # status`` whether its file is there (see ``_track_preparation``).
 DISK_CHECK_INTERVAL = 3.0
+
+# How long an installed Hex update waits for a dictation to finish.
+UPDATE_WAIT = 60.0
 
 # How long a key HexDeck sends after Hex's paste (Enter, the space) waits.
 # Hex's paste returns once its Ctrl+V is sent, and the game reads the
@@ -82,6 +86,15 @@ KEYBOARD_SHORTCUTS = [
     ("f10", "F10"),
     ("f12", "F12"),
 ]
+
+
+def file_stamp(path: Optional[str]) -> Optional[tuple]:
+    """What tells one build of the file at ``path`` from the next."""
+    try:
+        found = os.stat(path) if path else None
+    except OSError:
+        return None
+    return (found.st_ino, found.st_mtime_ns, found.st_size) if found else None
 
 
 def failure(message: str) -> dict:
@@ -149,6 +162,7 @@ class HexDeck:
         self.lock = threading.RLock()
         self.choice = DisplayChoice(None, "desktop", "Not checked yet")
         self.binary: Optional[str] = None
+        self.binary_stamp: Optional[tuple] = None
         self.version: Optional[str] = None
         self.cli: Optional[HexCli] = None
         self.status: dict = {}
@@ -232,10 +246,12 @@ class HexDeck:
     def refresh_session(self) -> None:
         choice = detect_display(self.account, self.config["display"])
         binary = find_hex(self.account, self.config["hex_path"])
+        stamp = file_stamp(binary)
         with self.lock:
-            if binary != self.binary:
+            # An update replaces the file in place.
+            if (binary, stamp) != (self.binary, self.binary_stamp):
                 self.version = HexCli(self.account, binary).version() if binary else None
-            self.choice, self.binary = choice, binary
+            self.choice, self.binary, self.binary_stamp = choice, binary, stamp
         if binary is None:
             self.cli = None
             self._set_status(EXIT_NOT_RUNNING, {})
@@ -570,7 +586,9 @@ class HexDeck:
             hex_state = {
                 "installed": self.binary is not None,
                 "path": self.binary,
-                "version": self.version,
+                # The running Hex's, which an update leaves behind until
+                # the restart; else the program's.
+                "version": status.get("app_version") or self.version,
                 "running": self.status_code == EXIT_OK,
                 "owned": self.service.owned_running,
                 "external": self.service.external,
@@ -585,6 +603,7 @@ class HexDeck:
                 # What Hex holds in memory, and whether it has an update.
                 "memory": status.get("memory_footprint_bytes"),
                 "update": status.get("update") or "",
+                "updatable": self._updatable(),
             }
         return {
             "version": VERSION,
@@ -629,14 +648,14 @@ class HexDeck:
         result = self._cli_or_raise().models()
         if not result.ok:
             return {**failure(result.message), "models": []}
-        models = result.reply.get("models") or []
+        models = [fill_in(m) for m in result.reply.get("models") or [] if isinstance(m, dict)]
         return {
             "ok": True,
-            "models": [{**m, **language_info(m), **model_facts(m)} for m in models if isinstance(m, dict)],
+            "models": [{**m, **language_info(m), **model_facts(m)} for m in models],
             # For the model list: Hex's names for every language, and its
             # picks per language.
             "language_names": dict(LANGUAGE_NAMES),
-            "recommendations": all_recommendations(),
+            "recommendations": all_recommendations([m.get("id") for m in models]),
             "disk_free": self._disk_free(),
         }
 
@@ -804,11 +823,45 @@ class HexDeck:
             return failure("An install is already running")
         return {"ok": True}
 
+    def _updatable(self) -> bool:
+        """Whether ``update_hex`` can bring a newer Hex: one is out, and the
+        Hex in use is one HexDeck runs from the path its installer writes."""
+        return self.status.get("update") == "available" and self.service.owned_running \
+            and self.binary == self.installer.destination
+
+    def update_hex(self) -> dict:
+        """Update Hex. One HexDeck installed is a single file, which Hex sees
+        updates for but never replaces: install the new one over it, and
+        restart Hex when it's in (``_after_install``). Hex's own installer
+        makes the path a link to a version folder; there Hex has already
+        put the update in place, and only a restart is missing."""
+        if not self._updatable():
+            return failure("There is no Hex update to install")
+        if os.path.islink(self.installer.destination):
+            return self.restart_hex()
+        # Stay on the channel this Hex came from.
+        channel = "dev" if "-dev" in (self.version or "") else ""
+        if not self.installer.start(channel):
+            return failure("An install is already running")
+        return {"ok": True}
+
+    def _after_install(self) -> None:
+        """Run the Hex just installed, in place of the one still running,
+        once a dictation in progress is done."""
+        if not self.service.owned_running:
+            self.refresh_session()
+            return
+        deadline = time.monotonic() + UPDATE_WAIT
+        while self.phase != "idle" and time.monotonic() < deadline:
+            if self.stopping.wait(0.5):
+                return
+        self.restart_hex()
+
     def _on_install_change(self) -> None:
         snapshot = self.installer.snapshot()
         if snapshot["state"] == "done":
             self.emit("installed", version=snapshot["version"])
-            threading.Thread(target=self.refresh_session, daemon=True).start()
+            threading.Thread(target=self._after_install, daemon=True).start()
         elif snapshot["state"] == "failed":
             self._fail(snapshot["error"])
 

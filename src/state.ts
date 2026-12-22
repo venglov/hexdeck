@@ -57,8 +57,8 @@ export const typingWarning = (speak: string) =>
 
 /**
  * Everything the panel and the settings page show: HexDeck's state (polled
- * every second), Hex's models and settings (reloaded when Hex starts and
- * when a download ends), and the calls that change them.
+ * every second), Hex's models and settings (reloaded when Hex starts or
+ * is updated, and when a download ends), and the calls that change them.
  */
 export function useHexDeck() {
   const [state, setState] = useState<State | null>(null);
@@ -68,6 +68,7 @@ export function useHexDeck() {
   const [hexSettings, setHexSettings] = useState<Record<string, unknown>>({});
   const [hexChoices, setHexChoices] = useState<Record<string, Choice[]>>({});
   const running = state?.hex.running ?? false;
+  const version = state?.hex.version;
 
   const refresh = useCallback(async () => {
     try {
@@ -102,10 +103,11 @@ export function useHexDeck() {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  // Models and Hex's settings come from the running Hex.
+  // Models and Hex's settings come from the running Hex, and an updated one
+  // has others.
   useEffect(() => {
     if (running) reloadModels();
-  }, [running, reloadModels]);
+  }, [running, version, reloadModels]);
 
   // A finished download changes what's installed.
   const preparing = state?.hex.model.preparing ?? null;

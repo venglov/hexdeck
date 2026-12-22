@@ -168,7 +168,8 @@ class HexCli:
         return self.run("model", "status", model_id, timeout=20, json_flag=False)
 
     def remove_import(self, model_id: str) -> HexResult:
-        """``hex model remove <id>``: Hex's copy of a Labs import only."""
+        """``hex model remove <id>`` for Hex's copy of an import, which also
+        forgets it. A download goes through ``model_files`` instead."""
         return self.run("model", "remove", model_id, timeout=20, json_flag=False)
 
     def get_setting(self, key: str) -> HexResult:

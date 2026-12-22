@@ -54,6 +54,8 @@ export type State = {
     memory?: number | null;
     /** current | checking | available | unavailable, when it says. */
     update?: string;
+    /** Whether updateHex can install that update. */
+    updatable?: boolean;
   };
   controller: { device: string | null; error: string; held: string[] };
   install: { state: "idle" | "running" | "done" | "failed"; stage: string; error: string; version: string; received: number; total: number };
@@ -109,7 +111,7 @@ export type Choice = { value: string; label: string };
 export const ROLE_LABELS: Record<Role, string> = {
   recommended: "Recommended",
   fastest: "Fastest",
-  most_accurate: "Fewest wrong words",
+  most_accurate: "Most accurate",
   vocabulary: "Reads your vocabulary",
   most_languages: "Most languages",
 };
@@ -149,6 +151,7 @@ export const addVocabulary = callable<[term: string], Answer>("add_vocabulary");
 export const removeVocabulary = callable<[term: string], Answer>("remove_vocabulary");
 export const setHexSetting = callable<[key: string, value: string], Answer>("set_hex_setting");
 export const installHex = callable<[], Answer>("install_hex");
+export const updateHex = callable<[], Answer>("update_hex");
 export const takeOverHex = callable<[], Answer>("take_over_hex");
 export const restartHex = callable<[], Answer>("restart_hex");
 export const testDictation = callable<[seconds: number], Answer & { text?: string }>("test_dictation");

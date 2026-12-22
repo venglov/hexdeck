@@ -11,6 +11,7 @@ import {
   restartHex,
   takeOverHex,
   testDictation,
+  updateHex,
 } from "./api";
 import { Bar, COLORS, ENDING_NOTES, Keys, STYLES, endingOptions, openPage, pasteAgain, report, truncate } from "./common";
 import { Loaded, typingWarning, useHexDeck } from "./state";
@@ -27,6 +28,7 @@ const ACTIONS: Record<StatusAction, { label: string; run: () => void | Promise<v
   models: { label: "Choose a model", run: () => openPage("models") },
   takeover: { label: "Run Hex for Game Mode", run: () => report(takeOverHex) },
   restart: { label: "Restart Hex", run: () => report(restartHex, "Hex restarted") },
+  update: { label: "Update Hex", run: () => report(updateHex) },
 };
 
 const SETUP_STEPS = ["Install Hex", "Pick a model for your language", "Try it"];

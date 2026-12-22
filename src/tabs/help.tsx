@@ -1,6 +1,6 @@
 import { ButtonItem, DropdownItem, Field } from "@decky/ui";
 
-import { Answer, bindingLabel, bytesLabel, installHex, restartHex, takeOverHex } from "../api";
+import { Answer, bindingLabel, bytesLabel, installHex, restartHex, takeOverHex, updateHex } from "../api";
 import { report } from "../common";
 import { Loaded } from "../state";
 import { describe } from "../status";
@@ -47,6 +47,15 @@ export function HelpTab({ data }: { data: Loaded }) {
           onClick={() => run(takeOverHex, "Hex now runs for Game Mode")}
         >
           Run Hex for Game Mode
+        </ButtonItem>
+      )}
+      {hex.updatable && install.state !== "running" && (
+        <ButtonItem
+          label="Update Hex"
+          description="Installs the newest official Hex, checks its signature and restarts it. Models and settings stay."
+          onClick={() => run(updateHex, "Updating Hex…")}
+        >
+          Update
         </ButtonItem>
       )}
       {hex.installed && (

@@ -58,6 +58,7 @@
   <button id="release">Release binding</button>
   <button id="uninstall">Hex not installed</button>
   <button id="external">External Hex</button>
+  <button id="outdated">Hex update</button>
   <button id="nomodel">No model yet</button>
   <button id="broken">Hex keeps exiting</button>
 </div>
@@ -168,7 +169,7 @@
   const listeners = {};
   const emit = (payload) => (listeners.hexdeck_event || []).forEach((fn) => fn(payload));
   const mock = {
-    installed: true, external: false, recording: false, capture: null,
+    installed: true, external: false, outdated: false, recording: false, capture: null,
     config: { enabled: true, binding: ["L4", "R4"], trigger_mode: "hold", output: "paste", ending: "space", ending_text: "",
               min_hold_ms: 300, display: "auto", hide_hex_pill: true, notifications: true, hex_path: "", speak_language: "" },
     nomodel: false, broken: false, vocabulary: ["Novigrad", "Geralt", "Kaer Morhen"],
@@ -185,12 +186,12 @@
   const sizeBytes = (size) => parseFloat(size) * (size.endsWith("GB") ? 1e9 : 1e6);
   const backend = {
     get_state: () => ({
-      version: "0.5.0", config: mock.config,
+      version: "0.6.0", config: mock.config,
       session: { kind: "gamescope", display: ":1", reason: "Gamescope's main Xwayland" },
-      hex: { installed: mock.installed, path: mock.installed ? "/home/deck/.local/bin/hex" : null, version: mock.installed ? "3.6.1" : null,
+      hex: { installed: mock.installed, path: mock.installed ? "/home/deck/.local/bin/hex" : null, version: mock.installed ? (mock.outdated ? "3.6.1" : "3.9.1") : null,
              running: mock.installed && mock.config.enabled && !mock.broken, owned: !mock.external, external: mock.external,
              service_error: mock.broken ? "Hex keeps exiting; stopped restarting it. See hex-service.log" : "",
-             memory: 412000000, update: "current",
+             memory: 412000000, update: mock.outdated ? "available" : "current", updatable: mock.outdated && !mock.external,
              listener: mock.nomodel ? "Waiting for setup" : "Listening", capture: mock.recording ? "recording" : "idle",
              model: { id: mock.model.id, name: MODELS.find((m) => m.id === mock.model.id)?.name ?? mock.model.id, language: mock.model.language,
                       installed: !mock.nomodel, preparing: mock.preparing, downloaded_bytes: mock.downloaded, error: null },
@@ -254,13 +255,14 @@
     add_vocabulary: (term) => { if (!mock.vocabulary.includes(term)) mock.vocabulary.push(term); return { ok: true }; },
     remove_vocabulary: (term) => { mock.vocabulary = mock.vocabulary.filter((t) => t !== term); return { ok: true }; },
     install_hex: () => {
-      mock.install = { state: "running", stage: "Downloading Hex 3.6.1", error: "", version: "3.6.1", received: 0, total: 9e7 };
+      mock.install = { state: "running", stage: "Downloading Hex 3.9.1", error: "", version: "3.9.1", received: 0, total: 9e7 };
       const timer = setInterval(() => {
         mock.install = { ...mock.install, received: mock.install.received + 2e7 };
-        if (mock.install.received >= 9e7) { clearInterval(timer); mock.install = { ...mock.install, state: "done" }; mock.installed = true; emit({ kind: "installed", version: "3.6.1", notify: true }); }
+        if (mock.install.received >= 9e7) { clearInterval(timer); mock.install = { ...mock.install, state: "done" }; mock.installed = true; mock.outdated = false; emit({ kind: "installed", version: "3.9.1", notify: true }); }
       }, 400);
       return { ok: true };
     },
+    update_hex: () => backend.install_hex(),
     take_over_hex: () => { mock.external = false; return { ok: true }; },
     restart_hex: () => { mock.broken = false; return { ok: true }; },
     test_dictation: (seconds) => new Promise((resolve) => setTimeout(() => resolve({ ok: true, text: "Hello from the preview." }), seconds * 250)),
@@ -304,6 +306,7 @@
     emit({ kind: "done", text: mock.last_text, notify: true });
   };
   document.getElementById("uninstall").onclick = () => { mock.installed = false; mock.install = { state: "idle", stage: "", error: "", version: "", received: 0, total: 0 }; };
+  document.getElementById("outdated").onclick = () => { mock.outdated = true; };
   document.getElementById("external").onclick = () => { mock.external = true; };
   document.getElementById("nomodel").onclick = () => { mock.nomodel = true; };
   document.getElementById("broken").onclick = () => { mock.broken = true; };

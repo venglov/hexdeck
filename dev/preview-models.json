@@ -8,6 +8,12 @@
    ],
    "size": "731 MB",
    "streams": true,
+   "vocabulary": "bias",
+   "supports_recognition_hints": false,
+   "supports_language_detection": false,
+   "accepts_language_hint": true,
+   "realtime": 163.0,
+   "architecture": "parakeet",
    "language_mode": "fixed",
    "detects_language": false,
    "language_choices": [
@@ -28,6 +34,12 @@
    ],
    "size": "729 MB",
    "streams": false,
+   "vocabulary": "bias",
+   "supports_recognition_hints": false,
+   "supports_language_detection": false,
+   "accepts_language_hint": true,
+   "realtime": 55.0,
+   "architecture": "parakeet",
    "language_mode": "fixed",
    "detects_language": false,
    "language_choices": [
@@ -68,10 +80,17 @@
     "sl",
     "es",
     "sv",
-    "uk"
+    "uk",
+    "auto"
    ],
    "size": "739 MB",
    "streams": false,
+   "vocabulary": "bias",
+   "supports_recognition_hints": false,
+   "supports_language_detection": true,
+   "accepts_language_hint": false,
+   "realtime": 33.0,
+   "architecture": "parakeet",
    "language_mode": "automatic",
    "detects_language": true,
    "language_choices": [
@@ -136,10 +155,17 @@
     "sl",
     "es",
     "sv",
-    "uk"
+    "uk",
+    "auto"
    ],
    "size": "739 MB",
    "streams": false,
+   "vocabulary": "bias",
+   "supports_recognition_hints": false,
+   "supports_language_detection": true,
+   "accepts_language_hint": false,
+   "realtime": 33.0,
+   "architecture": "parakeet",
    "language_mode": "automatic",
    "detects_language": true,
    "language_choices": [
@@ -204,10 +230,17 @@
     "sl",
     "es",
     "sv",
-    "uk"
+    "uk",
+    "auto"
    ],
    "size": "741 MB",
    "streams": false,
+   "vocabulary": "bias",
+   "supports_recognition_hints": false,
+   "supports_language_detection": true,
+   "accepts_language_hint": false,
+   "realtime": 33.0,
+   "architecture": "parakeet",
    "language_mode": "automatic",
    "detects_language": true,
    "language_choices": [
@@ -248,10 +281,17 @@
    "id": "whisper_large_v3_turbo",
    "name": "Whisper large-v3-turbo",
    "languages": [
-    "*"
+    "*",
+    "auto"
    ],
    "size": "886 MB",
    "streams": false,
+   "vocabulary": "prompt",
+   "supports_recognition_hints": true,
+   "supports_language_detection": true,
+   "accepts_language_hint": true,
+   "realtime": 19.0,
+   "architecture": "whisper",
    "language_mode": "choice",
    "detects_language": true,
    "language_choices": [
@@ -386,10 +426,17 @@
     "el",
     "ro",
     "hu",
-    "mk"
+    "mk",
+    "auto"
    ],
    "size": "850 MB",
    "streams": false,
+   "vocabulary": "prompt",
+   "supports_recognition_hints": true,
+   "supports_language_detection": true,
+   "accepts_language_hint": true,
+   "realtime": 16.0,
+   "architecture": "qwen3_asr",
    "language_mode": "choice",
    "detects_language": true,
    "language_choices": [
@@ -494,10 +541,17 @@
     "el",
     "ro",
     "hu",
-    "mk"
+    "mk",
+    "auto"
    ],
    "size": "2.2 GB",
    "streams": false,
+   "vocabulary": "prompt",
+   "supports_recognition_hints": true,
+   "supports_language_detection": true,
+   "accepts_language_hint": true,
+   "realtime": 9.0,
+   "architecture": "qwen3_asr",
    "language_mode": "choice",
    "detects_language": true,
    "language_choices": [
@@ -567,7 +621,7 @@
    ],
    "description": "More accurate in Chinese and 29 more, and it reads your vocabulary",
    "wait": "3\u20135 s wait",
-   "wait_seconds": 5.3
+   "wait_seconds": 5.333333333333334
   },
   {
    "id": "qwencleo_asr_1_7b",
@@ -577,6 +631,12 @@
    ],
    "size": "2.2 GB",
    "streams": false,
+   "vocabulary": "prompt",
+   "supports_recognition_hints": true,
+   "supports_language_detection": false,
+   "accepts_language_hint": true,
+   "realtime": 9.0,
+   "architecture": "qwen3_asr",
    "language_mode": "fixed",
    "detects_language": false,
    "language_choices": [
@@ -587,7 +647,7 @@
    ],
    "description": "Egyptian Arabic, mixed with English",
    "wait": "3\u20135 s wait",
-   "wait_seconds": 5.3
+   "wait_seconds": 5.333333333333334
   },
   {
    "id": "ivrit_whisper_large_v3_turbo",
@@ -597,6 +657,12 @@
    ],
    "size": "886 MB",
    "streams": false,
+   "vocabulary": "prompt",
+   "supports_recognition_hints": true,
+   "supports_language_detection": false,
+   "accepts_language_hint": true,
+   "realtime": 19.0,
+   "architecture": "whisper",
    "language_mode": "fixed",
    "detects_language": false,
    "language_choices": [
@@ -607,40 +673,7 @@
    ],
    "description": "Whisper, tuned for Hebrew",
    "wait": "5\u201310 s wait",
-   "wait_seconds": 10.0
-  },
-  {
-   "id": "sense_voice_small",
-   "name": "SenseVoice Small",
-   "languages": [
-    "zh",
-    "yue",
-    "en",
-    "ja",
-    "ko"
-   ],
-   "size": "252 MB",
-   "streams": false,
-   "language_mode": "choice",
-   "detects_language": true,
-   "language_choices": [
-    "auto",
-    "en",
-    "zh",
-    "yue",
-    "ja",
-    "ko"
-   ],
-   "supported_languages": [
-    "en",
-    "zh",
-    "yue",
-    "ja",
-    "ko"
-   ],
-   "description": "Chinese, Japanese, Korean and English. A small download",
-   "wait": "Under 1 s wait",
-   "wait_seconds": 0.9
+   "wait_seconds": 9.947368421052632
   },
   {
    "id": "cohere_transcribe",
@@ -663,6 +696,12 @@
    ],
    "size": "2.4 GB",
    "streams": false,
+   "vocabulary": "none",
+   "supports_recognition_hints": false,
+   "supports_language_detection": false,
+   "accepts_language_hint": true,
+   "realtime": 73.0,
+   "architecture": "cohere_asr",
    "language_mode": "choice",
    "detects_language": false,
    "language_choices": [
@@ -697,9 +736,143 @@
     "pl",
     "el"
    ],
-   "description": "The fewest wrong words, in 14 languages. A big download",
-   "wait": "3\u20137 s wait",
-   "wait_seconds": 7.0
+   "description": "The 14-language Cohere model before Cohere 2.0. A big download",
+   "wait": "4\u20137 s wait",
+   "wait_seconds": 7.4
+  },
+  {
+   "id": "cohere_transcribe_2",
+   "name": "Cohere Transcribe 2",
+   "languages": [
+    "en",
+    "fr",
+    "de",
+    "es",
+    "it",
+    "pt",
+    "nl",
+    "pl",
+    "el",
+    "ar",
+    "ja",
+    "zh",
+    "vi",
+    "ko",
+    "auto"
+   ],
+   "size": "2.4 GB",
+   "streams": false,
+   "vocabulary": "none",
+   "supports_recognition_hints": false,
+   "supports_language_detection": true,
+   "accepts_language_hint": true,
+   "realtime": 93.0,
+   "architecture": "cohere_v2",
+   "language_mode": "choice",
+   "detects_language": true,
+   "language_choices": [
+    "auto",
+    "en",
+    "zh",
+    "ja",
+    "ko",
+    "es",
+    "fr",
+    "de",
+    "pt",
+    "it",
+    "ar",
+    "vi",
+    "nl",
+    "pl",
+    "el"
+   ],
+   "supported_languages": [
+    "en",
+    "zh",
+    "ja",
+    "ko",
+    "es",
+    "fr",
+    "de",
+    "pt",
+    "it",
+    "ar",
+    "vi",
+    "nl",
+    "pl",
+    "el"
+   ],
+   "description": "Cohere 2.0 in 14 languages, with auto-detect and word timing",
+   "wait": "3\u20136 s wait",
+   "wait_seconds": 6.4
+  },
+  {
+   "id": "cohere_transcribe_2_nano",
+   "name": "Cohere Transcribe 2 Nano",
+   "languages": [
+    "en",
+    "fr",
+    "de",
+    "es",
+    "it",
+    "pt",
+    "nl",
+    "pl",
+    "el",
+    "ar",
+    "ja",
+    "zh",
+    "vi",
+    "ko",
+    "auto"
+   ],
+   "size": "527 MB",
+   "streams": false,
+   "vocabulary": "none",
+   "supports_recognition_hints": false,
+   "supports_language_detection": true,
+   "accepts_language_hint": true,
+   "realtime": 110.0,
+   "architecture": "cohere_v2",
+   "language_mode": "choice",
+   "detects_language": true,
+   "language_choices": [
+    "auto",
+    "en",
+    "zh",
+    "ja",
+    "ko",
+    "es",
+    "fr",
+    "de",
+    "pt",
+    "it",
+    "ar",
+    "vi",
+    "nl",
+    "pl",
+    "el"
+   ],
+   "supported_languages": [
+    "en",
+    "zh",
+    "ja",
+    "ko",
+    "es",
+    "fr",
+    "de",
+    "pt",
+    "it",
+    "ar",
+    "vi",
+    "nl",
+    "pl",
+    "el"
+   ],
+   "description": "Smaller, faster Cohere 2.0 in 14 languages",
+   "wait": "1\u20132 s wait",
+   "wait_seconds": 2.0
   },
   {
    "id": "underdog_bark_3_pro",
@@ -709,6 +882,12 @@
    ],
    "size": "739 MB",
    "streams": false,
+   "vocabulary": "bias",
+   "supports_recognition_hints": false,
+   "supports_language_detection": false,
+   "accepts_language_hint": false,
+   "realtime": 33.0,
+   "architecture": "parakeet",
    "language_mode": "fixed",
    "detects_language": false,
    "language_choices": [
@@ -729,6 +908,12 @@
    ],
    "size": "739 MB",
    "streams": false,
+   "vocabulary": "bias",
+   "supports_recognition_hints": false,
+   "supports_language_detection": false,
+   "accepts_language_hint": false,
+   "realtime": 33.0,
+   "architecture": "parakeet",
    "language_mode": "fixed",
    "detects_language": false,
    "language_choices": [
@@ -771,10 +956,17 @@
     "ja",
     "ko",
     "zh",
-    "vi"
+    "vi",
+    "auto"
    ],
    "size": "751 MB",
    "streams": true,
+   "vocabulary": "bias",
+   "supports_recognition_hints": false,
+   "supports_language_detection": true,
+   "accepts_language_hint": true,
+   "realtime": 25.0,
+   "architecture": "parakeet",
    "language_mode": "choice",
    "detects_language": true,
    "language_choices": [
@@ -848,6 +1040,12 @@
    ],
    "size": "273 MB",
    "streams": false,
+   "vocabulary": "none",
+   "supports_recognition_hints": false,
+   "supports_language_detection": false,
+   "accepts_language_hint": false,
+   "realtime": 40.0,
+   "architecture": "gigaam",
    "language_mode": "fixed",
    "detects_language": false,
    "language_choices": [
@@ -858,7 +1056,7 @@
    ],
    "description": "Russian, with punctuation. A small download",
    "wait": "1\u20132 s wait",
-   "wait_seconds": 1.6
+   "wait_seconds": 1.6500000000000001
   },
   {
    "id": "nb_whisper_medium",
@@ -868,6 +1066,12 @@
    ],
    "size": "539 MB",
    "streams": false,
+   "vocabulary": "prompt",
+   "supports_recognition_hints": true,
+   "supports_language_detection": false,
+   "accepts_language_hint": true,
+   "realtime": 17.0,
+   "architecture": "whisper",
    "language_mode": "fixed",
    "detects_language": false,
    "language_choices": [
@@ -878,7 +1082,7 @@
    ],
    "description": "Whisper, tuned for Norwegian by its National Library",
    "wait": "6\u201311 s wait",
-   "wait_seconds": 11.0
+   "wait_seconds": 11.117647058823529
   },
   {
    "id": "kb_whisper_medium",
@@ -888,6 +1092,12 @@
    ],
    "size": "539 MB",
    "streams": false,
+   "vocabulary": "prompt",
+   "supports_recognition_hints": true,
+   "supports_language_detection": false,
+   "accepts_language_hint": true,
+   "realtime": 17.0,
+   "architecture": "whisper",
    "language_mode": "fixed",
    "detects_language": false,
    "language_choices": [
@@ -898,7 +1108,7 @@
    ],
    "description": "Whisper, tuned for Swedish by its National Library",
    "wait": "6\u201311 s wait",
-   "wait_seconds": 11.0
+   "wait_seconds": 11.117647058823529
   },
   {
    "id": "granite_speech_5",
@@ -910,10 +1120,17 @@
     "es",
     "pt",
     "it",
-    "ja"
+    "ja",
+    "auto"
    ],
    "size": "505 MB",
    "streams": false,
+   "vocabulary": "none",
+   "supports_recognition_hints": false,
+   "supports_language_detection": true,
+   "accepts_language_hint": false,
+   "realtime": 25.0,
+   "architecture": "granite_speech5_ctc",
    "language_mode": "automatic",
    "detects_language": true,
    "language_choices": [
@@ -930,7 +1147,7 @@
    ],
    "description": "IBM's model for seven languages, with punctuation",
    "wait": "1\u20133 s wait",
-   "wait_seconds": 2.6
+   "wait_seconds": 2.64
   }
  ],
  "language_names": {
@@ -1054,7 +1271,7 @@
     "recommended"
    ],
    [
-    "cohere_transcribe",
+    "cohere_transcribe_2",
     "most_accurate"
    ]
   ],
@@ -1062,10 +1279,6 @@
    [
     "qwen3_asr06_b",
     "recommended"
-   ],
-   [
-    "sense_voice_small",
-    "fastest"
    ],
    [
     "qwen3_asr_1_7b",
@@ -1076,20 +1289,12 @@
    [
     "qwen3_asr06_b",
     "recommended"
-   ],
-   [
-    "sense_voice_small",
-    "fastest"
    ]
   ],
   "ja": [
    [
     "granite_speech_5",
     "recommended"
-   ],
-   [
-    "sense_voice_small",
-    "fastest"
    ],
    [
     "qwen3_asr06_b",
@@ -1100,10 +1305,6 @@
    [
     "qwen3_asr06_b",
     "recommended"
-   ],
-   [
-    "sense_voice_small",
-    "fastest"
    ]
   ],
   "es": [
@@ -1154,7 +1355,7 @@
   ],
   "ar": [
    [
-    "cohere_transcribe",
+    "cohere_transcribe_2",
     "recommended"
    ],
    [
@@ -1180,7 +1381,7 @@
     "recommended"
    ],
    [
-    "cohere_transcribe",
+    "cohere_transcribe_2",
     "most_accurate"
    ]
   ],
@@ -1282,7 +1483,7 @@
   ],
   "el": [
    [
-    "cohere_transcribe",
+    "cohere_transcribe_2",
     "recommended"
    ],
    [
