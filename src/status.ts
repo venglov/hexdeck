@@ -4,7 +4,7 @@ import { preparationOf } from "./state";
 export type Tone = "ok" | "recording" | "busy" | "off" | "warn" | "setup";
 
 /** What the fix is, when there is one thing to do next. */
-export type StatusAction = "install" | "models" | "takeover" | "restart";
+export type StatusAction = "install" | "models" | "takeover" | "restart" | "update";
 
 export type Status = {
   tone: Tone;
@@ -31,7 +31,8 @@ const needsModel = (state: State) => {
 export function describe(state: State, models: HexModel[]): Status {
   const { hex, session, install, phase, config } = state;
   if (install.state === "running") {
-    return { tone: "busy", title: install.stage || "Installing Hex", step: 1, ...installProgress(install) };
+    // Over a Hex that's there it is an update, not the first setup step.
+    return { tone: "busy", title: install.stage || "Installing Hex", step: hex.installed ? undefined : 1, ...installProgress(install) };
   }
   if (!hex.installed) {
     return {
@@ -74,6 +75,9 @@ export function describe(state: State, models: HexModel[]): Status {
       tone: "ok", title: "Ready", instruction: "ready", action: "takeover",
       detail: "Using a Hex that was already running. If text doesn't reach your game, run Hex for Game Mode.",
     };
+  }
+  if (hex.updatable) {
+    return { tone: "ok", title: "Ready", instruction: "ready", action: "update", detail: "A newer Hex is out." };
   }
   return {
     tone: "ok", title: "Ready", instruction: "ready",

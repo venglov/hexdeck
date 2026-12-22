@@ -11,7 +11,7 @@ The **Quick Access panel** (`...` → HexDeck) is short on purpose. A status
 card says what dictation is doing and what to press (*Ready · Hold L4 + R4
 and speak*), shows the last thing it heard, and, when something is in the
 way, offers the one button that fixes it (*Install Hex*, *Choose a model*,
-*Restart Hex*). Under it are the things that change mid-game:
+*Restart Hex*, *Update Hex*). Under it are the things that change mid-game:
 
 - **Dictation** on or off (off stops Hex and frees its memory);
 - **Model**, to switch between the models you've downloaded, and its
@@ -25,7 +25,7 @@ way, offers the one button that fixes it (*Install Hex*, *Choose a model*,
 **All settings** opens HexDeck's full-screen page, with five tabs (L1/R1):
 
 - **Models**: say which language you speak (any language until you do) and
-  the picks for it appear as cards (*Recommended*, *Fewest wrong words*,
+  the picks for it appear as cards (*Recommended*, *Most accurate*,
   *Reads your vocabulary*, …). As in Hex, a model made for your language
   comes first (GigaAM for Russian, KB-Whisper for Swedish, NB-Whisper for
   Norwegian, ivrit.ai for Hebrew, Qwen for Chinese, …); elsewhere Parakeet v3
@@ -35,7 +35,7 @@ way, offers the one button that fixes it (*Install Hex*, *Choose a model*,
   languages and size in columns. The wait is HexDeck's estimate for a Deck
   after 30 s of talking, from idle to running a game ("1–2 s wait" for
   Parakeet, "5–10 s wait" for Whisper), timed for those two and scaled from
-  Hex's desktop figures for the rest. **A** uses or downloads a model, **X**
+  Hex's own speed figures for the rest. **A** uses or downloads a model, **X**
   deletes it (after a confirmation), **Y** shows every language it knows.
   Downloads run in the background with progress in the row and in the
   panel, and a notification when the model is ready. Models for other
@@ -52,7 +52,8 @@ way, offers the one button that fixes it (*Install Hex*, *Choose a model*,
   twice to remove it.
 - **Audio and feedback**: Hex's microphone, what happens to game audio
   while recording, Hex's tones and recording pill, and Steam notifications.
-- **Help**: what's running where, Restart Hex, the game display, logs.
+- **Help**: what's running where, Update Hex, Restart Hex, the game display,
+  logs.
 
 ## Install
 
@@ -71,6 +72,11 @@ Needs [Decky Loader](https://decky.xyz/).
 
 An existing Hex install in `~/.local/bin/hex` (from Hex's install script) is
 used as is, with its settings and models.
+
+When a newer Hex is out, the panel offers **Update Hex**: it installs the new
+build with the same checks and restarts Hex. Models and settings stay.
+HexDeck works best with Hex 3.8 or newer, which describes its models itself;
+older ones still work.
 
 ## How it works
 
@@ -91,9 +97,10 @@ used as is, with its settings and models.
   `hex dictation start|stop|cancel`, `hex model list|use|install|cancel`,
   `hex settings list|get|set`, `hex paste-last`, `hex vocabulary`), Hex's stable, versioned contract, documented in
   Hex's `docs/cli.md`. The one exception is **deleting a downloaded model**:
-  Hex's Linux CLI can't do it yet, so HexDeck asks `hex model status <id>`
-  where the file is and deletes it the way Hex's macOS Settings do (taking
-  Hex's download lock, never while a download runs or for the model in use).
+  Hex would move it to the desktop's Trash, which Game Mode can't empty, so
+  HexDeck asks `hex model status <id>` where the file is and deletes it for
+  good (taking Hex's download lock, never while a download runs or for the
+  model in use).
 - **Streaming models** (Parakeet Unified English, Nemotron 3.5 ASR)
   transcribe while you hold the binding on the Deck's GPU, so text arrives
   sooner after you let go. Hex still inserts the text only once you've
@@ -151,7 +158,8 @@ Layout:
 | `py_modules/hexdeck/hexcli.py` | Runs `hex … --json` as the desktop user |
 | `py_modules/hexdeck/session.py` | Desktop account, environment, Gamescope display discovery |
 | `py_modules/hexdeck/controller.py`, `deck_hid.py` | Controller reader, combo detection, binding capture |
-| `py_modules/hexdeck/languages.py`, `catalog.py` | What Hex's picker says about each model (languages, descriptions, picks), mirrored from Hex, and the wait on a Deck |
+| `py_modules/hexdeck/languages.py`, `catalog.py` | Each model's languages and wait on a Deck, from what `hex model list` says, plus Hex's descriptions and picks |
+| `py_modules/hexdeck/older_hex.py` | What `hex model list` left out before Hex 3.8 |
 | `py_modules/hexdeck/installer.py`, `ed25519.py` | Verified Hex install |
 | `py_modules/hexdeck/typer.py` | uinput virtual keyboard |
 | `src/panel.tsx`, `status.ts` | Quick Access panel and its status card |

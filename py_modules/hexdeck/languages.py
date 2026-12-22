@@ -1,11 +1,10 @@
 """What a Hex model does with its language setting, and which languages it knows.
 
-``hex model list --json`` gives each model's languages but not whether the
-model detects the language itself, or whether the language it is set to
-reaches transcription at all. Hex's own Settings know both
-(``ModelDefinition::supports_language_detection`` and
-``accepts_language_hint`` in Hex's ``src/transcription/models.rs``); this
-module mirrors them so the panel can say what the setting really does:
+``hex model list --json`` gives each model's languages, whether it detects
+the language itself (``supports_language_detection``) and whether the
+language it is set to reaches transcription at all
+(``accepts_language_hint``). This module turns them into what the setting
+really does (``older_hex`` fills them in for a Hex before 3.8):
 
 * ``automatic``: the model hears the language itself and has no language
   input (Parakeet v3, Granite). Whatever language Hex has saved for it,
@@ -14,8 +13,10 @@ module mirrors them so the panel can say what the setting really does:
   language also take ``auto`` (Hex's "Auto"), which Hex offers first.
 * ``fixed``: one language, no choice.
 
-A model this table doesn't know (an import, a newer Hex) falls back to its
-listed languages, as HexDeck 0.1 did.
+A model Hex says neither about (a file it found but hasn't checked) offers
+its listed languages.
+
+The languages' names and order are Hex's too; its CLI doesn't list them.
 """
 
 from __future__ import annotations
@@ -63,30 +64,6 @@ OTHER_LANGUAGES = (
 LISTED_CODES = tuple(code for code, _ in LISTED_LANGUAGES)
 LANGUAGE_NAMES = dict(LISTED_LANGUAGES + OTHER_LANGUAGES)
 
-# id -> (detects the language, takes a language). From Hex's catalog.
-MODEL_TRAITS = {
-    "parakeet_unified_en": (False, True),
-    "parakeet_v2": (False, True),
-    "parakeet_v3": (True, False),
-    "orukeet": (True, False),
-    "fluid_speech_pro": (True, False),
-    "parakeet_ultra": (True, False),
-    "granite_speech_5": (True, False),
-    "whisper_large_v3_turbo": (True, True),
-    "qwen3_asr06_b": (True, True),
-    "qwen3_asr_1_7b": (True, True),
-    "sense_voice_small": (True, True),
-    "nemotron_3_5_asr": (True, True),
-    "qwencleo_asr_1_7b": (False, True),
-    "ivrit_whisper_large_v3_turbo": (False, True),
-    "cohere_transcribe": (False, True),
-    "nb_whisper_medium": (False, True),
-    "kb_whisper_medium": (False, True),
-    "underdog_bark_3_pro": (False, False),
-    "underdog_bark_3_clean": (False, False),
-    "gigaam_v3": (False, False),
-}
-
 
 def model_languages(model: dict) -> list:
     """The languages Hex offers with the model, as its Settings order them
@@ -104,11 +81,10 @@ def language_info(model: dict) -> dict:
     ``language_choices`` (Auto first where the model takes it), and
     ``supported_languages`` (what it understands, whatever the setting)."""
     languages = model_languages(model)
-    traits = MODEL_TRAITS.get(str(model.get("id", "")))
-    if traits is not None:
-        detects, takes_language = traits
-    else:
-        detects, takes_language = AUTO in (model.get("languages") or []) or None, True
+    detects = model.get("supports_language_detection")
+    if detects is None:
+        detects = AUTO in (model.get("languages") or []) or None
+    takes_language = model.get("accepts_language_hint") is not False
     if detects and not takes_language:
         mode, choices = "automatic", [AUTO]
     else:

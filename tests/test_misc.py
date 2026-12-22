@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -180,6 +181,24 @@ def test_model_file_parses_hex_model_status():
     assert model_file({"message": "nonsense"}) is None
 
 
+def hex_catalog():
+    """Hex 3.8's own ``model list`` reply, by id."""
+    with open(os.path.join(os.path.dirname(__file__), "..", "dev", "hex-models.json")) as stream:
+        return {model["id"]: model for model in json.load(stream)}
+
+
+def test_the_table_for_older_hex_matches_what_hex_says_now():
+    from hexdeck.older_hex import FIELDS, MODELS, fill_in
+    catalog = hex_catalog()
+    for model_id, model in catalog.items():
+        assert MODELS[model_id] == tuple(model[name] for name in FIELDS), model_id
+        bare = {key: value for key, value in model.items() if key not in FIELDS}
+        assert fill_in(bare) == model
+    # What Hex says stands, and a model the table doesn't know stays as is.
+    assert fill_in({"id": "parakeet_v3", "realtime": 40.0})["realtime"] == 40.0
+    assert fill_in({"id": "custom-1", "realtime": None}) == {"id": "custom-1", "realtime": None}
+
+
 def test_language_info_for_an_unknown_model():
     from hexdeck.languages import language_info
     assert language_info({"id": "custom-1", "languages": ["en", "de"]}) == \
@@ -190,17 +209,17 @@ def test_language_info_for_an_unknown_model():
 
 def test_whisper_offers_the_languages_hex_lists_in_hex_order():
     from hexdeck.languages import LANGUAGE_NAMES, LISTED_CODES, language_info
-    whisper = language_info({"id": "whisper_large_v3_turbo", "languages": ["*"]})
+    whisper = language_info(hex_catalog()["whisper_large_v3_turbo"])
     assert whisper["supported_languages"] == list(LISTED_CODES) and len(LISTED_CODES) == 45
     assert LISTED_CODES[-3:] == ("km", "az", "ca")  # Hex 3.6 lists them
     assert whisper["language_choices"] == ["auto"] + list(LISTED_CODES)
     # Parakeet v3 hears the language itself, but still says which it knows.
-    parakeet = language_info({"id": "parakeet_v3", "languages": ["de", "en", "ru"]})
+    parakeet = language_info({**hex_catalog()["parakeet_v3"], "languages": ["de", "en", "ru", "auto"]})
     assert parakeet["language_choices"] == ["auto"]
     assert parakeet["supported_languages"] == ["en", "de", "ru"]
     # Fluid Speech Pro, like v3, has no language input (Hex 3.6).
-    assert language_info({"id": "fluid_speech_pro", "languages": ["en", "de", "auto"]})["language_mode"] == "automatic"
-    assert language_info({"id": "kb_whisper_medium", "languages": ["sv"]})["language_mode"] == "fixed"
+    assert language_info(hex_catalog()["fluid_speech_pro"])["language_mode"] == "automatic"
+    assert language_info(hex_catalog()["kb_whisper_medium"])["language_mode"] == "fixed"
     # An import's unlisted language comes after the listed ones.
     assert language_info({"id": "custom-3", "languages": ["nn", "en"]})["supported_languages"] == ["en", "nn"]
     assert LANGUAGE_NAMES["zh"] == "Mandarin Chinese"
@@ -209,49 +228,50 @@ def test_whisper_offers_the_languages_hex_lists_in_hex_order():
 
 
 def test_model_facts_give_deck_waits():
-    from hexdeck.catalog import DECK_WAIT, model_facts
-    whisper = model_facts({"id": "whisper_large_v3_turbo"})
-    assert whisper["description"] == "Almost any language, and it reads your vocabulary"
-    # The two timed on a Deck.
-    assert whisper["wait"] == "5–10 s wait" and whisper["wait_seconds"] == 10.0
-    assert model_facts({"id": "parakeet_v3"})["wait"] == "1–2 s wait"
-    assert model_facts({"id": "orukeet"})["wait"] == "1–2 s wait"
-    # Scaled from Hex's figures by architecture.
-    assert model_facts({"id": "gigaam_v3"})["wait"] == "1–2 s wait"
-    assert model_facts({"id": "granite_speech_5"})["wait"] == "1–3 s wait"
-    assert model_facts({"id": "parakeet_v2"})["wait"] == "1 s wait"
-    assert model_facts({"id": "sense_voice_small"})["wait"] == "Under 1 s wait"
-    assert model_facts({"id": "kb_whisper_medium"})["wait"] == "6–11 s wait"
-    assert model_facts({"id": "qwen3_asr06_b"})["wait"] == "2–3 s wait"  # timed on a Deck
-    assert model_facts({"id": "qwen3_asr_1_7b"})["wait"] == "3–5 s wait"
-    assert model_facts({"id": "cohere_transcribe"})["wait"] == "3–7 s wait"
-    assert model_facts({"id": "nemotron_3_5_asr"})["wait"] == "No wait"
-    assert model_facts({"id": "parakeet_unified_en"})["wait_seconds"] == 0.0
+    from hexdeck.catalog import BLURBS, model_facts
+    facts = {model_id: model_facts(model) for model_id, model in hex_catalog().items()}
+    assert {model_id: fact["wait"] for model_id, fact in facts.items()} == {
+        # Timed on a Deck.
+        "parakeet_v3": "1–2 s wait", "orukeet": "1–2 s wait", "qwen3_asr06_b": "2–3 s wait",
+        "whisper_large_v3_turbo": "5–10 s wait",
+        # Scaled from Hex's figures by family.
+        "parakeet_v2": "1 s wait", "fluid_speech_pro": "1–2 s wait", "underdog_bark_3_pro": "1–2 s wait",
+        "underdog_bark_3_clean": "1–2 s wait", "gigaam_v3": "1–2 s wait", "granite_speech_5": "1–3 s wait",
+        "qwen3_asr_1_7b": "3–5 s wait", "qwencleo_asr_1_7b": "3–5 s wait",
+        "ivrit_whisper_large_v3_turbo": "5–10 s wait",
+        "nb_whisper_medium": "6–11 s wait", "kb_whisper_medium": "6–11 s wait",
+        # From Hex's integrated-Radeon figures.
+        "cohere_transcribe": "4–7 s wait", "cohere_transcribe_2": "3–6 s wait",
+        "cohere_transcribe_2_nano": "1–2 s wait",
+        # They write while you talk.
+        "parakeet_unified_en": "No wait", "nemotron_3_5_asr": "No wait",
+    }
+    assert facts["parakeet_unified_en"]["wait_seconds"] == 0.0
+    assert facts["whisper_large_v3_turbo"]["wait_seconds"] == 10.0
+    # Every model Hex lists has its line.
+    assert all(fact["description"] for fact in facts.values()), BLURBS.keys() ^ facts.keys()
+    # A model HexDeck has never heard of still gets a wait from Hex's figures.
+    assert model_facts({"id": "new", "realtime": 72.0, "architecture": "parakeet"})["wait"] == "Under 1 s wait"
     assert model_facts({"id": "custom-1", "streams": True})["wait"] == "No wait"
-    assert model_facts({"id": "custom-1"}) == {"description": "", "wait": None, "wait_seconds": None}
-    assert model_facts({"id": "kb_whisper_medium"})["description"] == "Whisper, tuned for Swedish by its National Library"
-    # Every range is low <= high, and decoders wait longer than Parakeet.
-    assert all(0 < low <= high for low, high in DECK_WAIT.values())
-    assert DECK_WAIT["whisper_large_v3_turbo"][1] > 4 * DECK_WAIT["parakeet_v3"][1]
+    for unknown in ({}, {"realtime": None, "architecture": "whisper"}, {"realtime": 50.0, "architecture": "new"}):
+        assert model_facts({"id": "custom-1", **unknown}) == {"description": "", "wait": None, "wait_seconds": None}
 
 
 def test_recommendations_put_the_language_model_first():
-    from hexdeck.catalog import BLURBS, DECK_WAIT, all_recommendations, recommendations
+    from hexdeck.catalog import BLURBS, all_recommendations, model_facts, recommendations
     parakeet = [["parakeet_v3", "recommended"], ["orukeet", "most_accurate"]]
     assert recommendations("auto") == parakeet
     assert recommendations("en") == [["parakeet_unified_en", "recommended"],
-                                     ["cohere_transcribe", "most_accurate"]]
+                                     ["cohere_transcribe_2", "most_accurate"]]
     # A model made for the language first, then a Parakeet that knows it.
     assert recommendations("ru") == [["gigaam_v3", "recommended"], ["orukeet", "most_languages"]]
     assert recommendations("sv") == [["kb_whisper_medium", "recommended"], ["orukeet", "fastest"]]
-    assert recommendations("el") == [["cohere_transcribe", "recommended"], ["parakeet_v3", "fastest"]]
+    assert recommendations("el") == [["cohere_transcribe_2", "recommended"], ["parakeet_v3", "fastest"]]
     assert recommendations("no") == [["nb_whisper_medium", "recommended"]]
     assert recommendations("he") == [["ivrit_whisper_large_v3_turbo", "recommended"]]
-    assert recommendations("zh") == [["qwen3_asr06_b", "recommended"], ["sense_voice_small", "fastest"],
-                                     ["qwen3_asr_1_7b", "most_accurate"]]
-    assert recommendations("ko")[0] == ["qwen3_asr06_b", "recommended"]
-    assert recommendations("ja") == [["granite_speech_5", "recommended"], ["sense_voice_small", "fastest"],
-                                     ["qwen3_asr06_b", "vocabulary"]]
+    assert recommendations("zh") == [["qwen3_asr06_b", "recommended"], ["qwen3_asr_1_7b", "most_accurate"]]
+    assert recommendations("ko") == recommendations("yue") == [["qwen3_asr06_b", "recommended"]]
+    assert recommendations("ja") == [["granite_speech_5", "recommended"], ["qwen3_asr06_b", "vocabulary"]]
     # No model of its own: Parakeet v3 and Orukeet, without Orukeet where
     # it makes more mistakes than v3.
     for code in ("de", "es", "it", "pl", "fi", "da", "mt", "uk"):
@@ -263,14 +283,20 @@ def test_recommendations_put_the_language_model_first():
     # Hex sends these to Whisper (Qwen makes more mistakes in them); Qwen is the quick choice.
     assert recommendations("tr") == [["whisper_large_v3_turbo", "recommended"], ["qwen3_asr06_b", "fastest"]]
     whisper_only = {"bn", "km", "az", "ca", "tr", "ms", "fil", "fa", "mk"}
-    picks = all_recommendations()
+    catalog = hex_catalog()
+    waits = {model_id: model_facts(model)["wait_seconds"] for model_id, model in catalog.items()}
+    picks = all_recommendations(catalog)
     assert len(picks) == 46
     for code, choices in picks.items():
         ids = [model for model, _ in choices]
         assert ("whisper_large_v3_turbo" in ids) == (code in whisper_only), code
         assert len(set(ids)) == len(ids), code
-        assert all(model in BLURBS and (model in DECK_WAIT or model == "parakeet_unified_en") for model in ids), code
+        assert all(model in BLURBS and model in catalog for model in ids), code
         # Fastest is true: faster on the Deck than the first pick.
         for model, badge in choices:
             if badge == "fastest":
-                assert DECK_WAIT[model][1] < DECK_WAIT[ids[0]][1], code
+                assert waits[model] < waits[ids[0]], code
+    # A Hex before 3.7 has the first Cohere Transcribe only.
+    older = all_recommendations(set(catalog) - {"cohere_transcribe_2"})
+    assert older["el"] == [["cohere_transcribe", "recommended"], ["parakeet_v3", "fastest"]]
+    assert older["en"][1] == ["cohere_transcribe", "most_accurate"] and older["ru"] == picks["ru"]

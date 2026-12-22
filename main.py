@@ -99,6 +99,9 @@ class Plugin:
     async def install_hex(self):
         return await self._call("install_hex")
 
+    async def update_hex(self):
+        return await self._call("update_hex")
+
     async def take_over_hex(self):
         return await self._call("take_over_hex")
 

@@ -19,12 +19,16 @@ pid_path = os.path.join(home, "service.pid")
 
 models_dir = os.path.join(home, ".local", "share", "hex", "models")
 
+# id, name, languages, size, streams, then what Hex says since 3.8: detects
+# the language, takes one, speed, family (`"older": true` in the state leaves
+# those out, as a Hex before 3.8 does).
 CATALOG = [
-    ("parakeet_v3", "Parakeet V3", ["en", "de", "ru"], "478 MB", False),
-    ("whisper_large_v3_turbo", "Whisper Large V3 Turbo", ["*"], "1.6 GB", False),
-    ("nemotron_3_5_asr", "Nemotron 3.5 ASR", ["en", "de", "ru"], "1.2 GB", True),
-    ("parakeet_unified_en", "Parakeet Unified English", ["en"], "731 MB", True),
+    ("parakeet_v3", "Parakeet V3", ["en", "de", "ru"], "478 MB", False, True, False, 33.0, "parakeet"),
+    ("whisper_large_v3_turbo", "Whisper Large V3 Turbo", ["*"], "1.6 GB", False, True, True, 19.0, "whisper"),
+    ("nemotron_3_5_asr", "Nemotron 3.5 ASR", ["en", "de", "ru"], "1.2 GB", True, True, True, 25.0, "parakeet"),
+    ("parakeet_unified_en", "Parakeet Unified English", ["en"], "731 MB", True, False, True, 163.0, "parakeet"),
 ]
+TRAITS = ("supports_language_detection", "accepts_language_hint", "realtime", "architecture")
 
 
 def model_path(model_id):
@@ -81,12 +85,14 @@ with open(os.path.join(home, "calls.log"), "a") as log:
     log.write(" ".join(args) + f" DISPLAY={os.environ.get('DISPLAY')}\n")
 
 if args == ["--version"]:
-    print("hex 3.4.0")
+    print("hex " + load().get("version", "3.9.1"))
     sys.exit(0)
 
 if args == ["service"]:
     with open(pid_path, "w") as stream:
         stream.write(str(os.getpid()))
+    with open(os.path.join(home, "service.version"), "w") as stream:
+        stream.write(load().get("version", "3.9.1"))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     while os.path.exists(pid_path):
         time.sleep(0.05)
@@ -115,12 +121,14 @@ if not running():
 
 state = load()
 if args == ["status"]:
-    reply(0, status="status", listener={"running": True, "status": "Listening"},
+    with open(os.path.join(home, "service.version")) as stream:
+        app_version = stream.read()
+    reply(0, status="status", app_version=app_version, listener={"running": True, "status": "Listening"},
           capture={"state": "recording" if state["recording"] else "idle", "pending_jobs": 0},
           model={"id": state["model"], "name": state["model"], "language": state.get("language", "en"),
                  "installed": True, "preparing": state.get("preparing"),
                  "downloaded_bytes": state.get("downloaded_bytes", 0), "error": state.get("model_error")},
-          memory_footprint_bytes=412000000, update="current")
+          memory_footprint_bytes=412000000, update=state.get("update", "current"))
 if args == ["quit", "--force"]:
     os.unlink(pid_path)
     reply(0, status="done", message="Quit", changed=True)
@@ -159,8 +167,9 @@ if args[:2] == ["model", "list"]:
     reply(0, status="models", models=[
         {"id": model_id, "name": name, "languages": languages, "size": size,
          "installed": os.path.exists(model_path(model_id)), "selected": state["model"] == model_id,
-         "streams": streams, "source": "hex" if os.path.exists(model_path(model_id)) else "download"}
-        for model_id, name, languages, size, streams in CATALOG
+         "streams": streams, "source": "hex" if os.path.exists(model_path(model_id)) else "download",
+         **({} if state.get("older") else dict(zip(TRAITS, traits)))}
+        for model_id, name, languages, size, streams, *traits in CATALOG
     ] + state.get("extra_models", []))
 if args[:2] in (["model", "use"], ["model", "install"]) and state.get("slow_models"):
     # As Hex does with a big model: the reply comes before it is ready, and

@@ -1,10 +1,11 @@
 """Deleting a downloaded Hex model on Linux.
 
-Hex's CLI has no delete for catalog models on Linux: ``hex model remove``
-covers Labs imports only, and Hex's Linux Settings don't offer deletion yet
-(Hex's docs/features/README.md, "Delete downloaded models"). The macOS
-picker's delete is ``transcription::models::remove_installed_at``; this is
-the same steps, on the path ``hex model status <id>`` reports:
+Since 3.8 ``hex model remove`` deletes downloaded models too, but on Linux
+it moves them to the desktop's Trash. Game Mode has no way to empty that, so
+a 2 GB model would go on taking 2 GB. HexDeck deletes the files for good,
+which is what its confirmation says, with the steps Hex itself took before
+it had the Trash (``transcription::models::remove_installed_at``), on the
+path ``hex model status <id>`` reports:
 
 1. take the models folder's ``.download.lock`` (fs2 ``flock``) without
    waiting, so a download in progress is never touched;

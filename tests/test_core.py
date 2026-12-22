@@ -197,7 +197,7 @@ def test_state_snapshot(deck):
     deck.refresh_session()
     state = deck.get_state()
     assert state["hex"]["installed"] and state["hex"]["running"] and state["hex"]["owned"]
-    assert state["hex"]["version"] == "3.4.0"
+    assert state["hex"]["version"] == "3.9.1"
     assert state["hex"]["listener"] == "Listening"
     assert state["session"]["kind"] == "gamescope"
 
@@ -274,6 +274,16 @@ def test_models_come_with_hex_picker_facts(deck):
     assert answer["recommendations"]["en"][0] == ["parakeet_unified_en", "recommended"]
 
 
+def test_an_older_hex_gets_the_same_answers(deck, home):
+    deck.refresh_session()
+    newer = deck.list_models()
+    write_fake_state(home, older=True)
+    older = deck.list_models()
+    for answer in (newer, older):
+        del answer["disk_free"]  # other programs write to the disk
+    assert older == newer and older["models"][0]["architecture"] == "parakeet"
+
+
 def test_auto_language_goes_to_hex(deck, home):
     deck.refresh_session()
     deck.select_model("nemotron_3_5_asr", "")
@@ -293,6 +303,8 @@ def test_remove_model_deletes_its_files(deck, home):
     assert answer["ok"], answer
     assert sorted(p.name for p in folder.iterdir()) == ["parakeet_v3.gguf"]
     assert not models_by_id(deck)["whisper_large_v3_turbo"]["installed"]
+    # Deleted for good, not moved to a Trash that Game Mode can't empty.
+    assert not any(call.startswith("model remove") for call in calls(home))
     # It never creates a lock file of its own.
     assert not (folder / ".download.lock").exists()
 
@@ -616,3 +628,89 @@ def test_paste_again_ends_like_a_dictation(deck, home):
     deck.set_config("ending", "enter")
     assert deck.paste_last()["ok"]
     assert deck.keyboard.typed[-1] == ("Hello from Hex.", True)
+
+
+def installs(deck, monkeypatch, home, version="3.9.1"):
+    """Stands in for the installer: records the channel it was asked for, and
+    replaces the program at once."""
+    channels = []
+
+    def start(channel=""):
+        channels.append(channel)
+        write_fake_state(home, version=version, update="current")
+        binary = home / ".local" / "bin" / "hex"
+        fresh = binary.with_name("hex.new")
+        fresh.write_text(binary.read_text() + "# newer\n")
+        fresh.chmod(0o755)
+        fresh.replace(binary)
+        deck.installer.state, deck.installer.version = "done", version
+        deck._on_install_change()
+        return True
+
+    monkeypatch.setattr(deck.installer, "start", start)
+    return channels
+
+
+def wait_until(condition, timeout=10.0):
+    deadline = time.monotonic() + timeout
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert condition()
+
+
+def test_update_installs_the_new_hex_and_restarts_it(deck, home, monkeypatch):
+    deck.refresh_session()
+    channels = installs(deck, monkeypatch, home)
+    assert not deck.get_state()["hex"]["updatable"]
+    assert "no Hex update" in deck.update_hex()["error"]
+
+    write_fake_state(home, version="3.6.1", update="available")
+    deck.restart_hex()
+    state = deck.get_state()["hex"]
+    assert state["updatable"] and state["version"] == "3.6.1"
+    old = deck.service.process.pid
+    deck.phase = "recording"  # the restart waits for this dictation
+    assert deck.update_hex()["ok"] and channels == [""]
+    time.sleep(0.3)
+    assert deck.service.process.pid == old
+    deck.refresh_session()  # sees the new program, but the old one still runs
+    assert deck.version == "3.9.1" and deck.get_state()["hex"]["version"] == "3.6.1"
+    deck.phase = "idle"
+    wait_until(lambda: deck.service.owned_running and deck.service.process.pid != old)
+    wait_until(lambda: deck.get_state()["hex"]["running"] and deck.get_state()["hex"]["version"] == "3.9.1")
+    assert not deck.get_state()["hex"]["updatable"]
+
+
+def test_update_keeps_a_dev_build_on_its_channel(deck, home, monkeypatch):
+    deck.refresh_session()
+    write_fake_state(home, version="0.0.0-dev-2339", update="available")
+    deck.binary_stamp = None  # read the version again
+    channels = installs(deck, monkeypatch, home, "0.0.0-dev-2400")
+    deck.refresh_session()
+    assert deck.update_hex()["ok"] and channels == ["dev"]
+    wait_until(lambda: deck.version == "0.0.0-dev-2400")
+
+
+def test_update_of_hexs_own_install_only_restarts_it(deck, home, monkeypatch):
+    # Hex's installer links ~/.local/bin/hex to a version folder, and Hex
+    # switches versions there itself; the link must stay.
+    channels = installs(deck, monkeypatch, home)
+    link, real = home / ".local" / "bin" / "hex", home / "hex-3.9.1"
+    link.rename(real)
+    link.symlink_to(real)
+    deck.refresh_session()
+    write_fake_state(home, update="available")
+    deck.refresh_session()
+    old = deck.service.process.pid
+    assert deck.update_hex()["ok"]
+    assert link.is_symlink() and channels == []
+    assert deck.service.process.pid != old
+
+
+def test_a_hex_started_elsewhere_is_not_updated(deck, account, home, tmp_path):
+    other = HexService(account, str(tmp_path / "other.log"))
+    assert other.start(HexCli(account, str(home / ".local/bin/hex"), ":0"))
+    write_fake_state(home, update="available")
+    deck.refresh_session()
+    assert not deck.get_state()["hex"]["updatable"] and not deck.update_hex()["ok"]
+    other.stop()
